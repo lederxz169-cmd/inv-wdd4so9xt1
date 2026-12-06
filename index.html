@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es" data-theme="dark">
+<html lang="es" data-theme="dark" class="bloqueada">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,6 +16,19 @@
 <link rel="stylesheet" href="css/estilos.css">
 </head>
 <body>
+<div id="candado" style="display:flex">
+  <div class="cBox">
+    <div class="cIco">📦</div>
+    <h2 id="cTit" class="cTit">🔒 Inventario bloqueado</h2>
+    <p id="cSub" class="mut"></p>
+    <input id="cPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Contraseña">
+    <input id="cPin2" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Repite la contraseña" style="display:none;margin-top:8px">
+    <div id="cErr" class="cErr" style="display:none"></div>
+    <button class="p" id="cBtn" style="width:100%;margin-top:12px">Entrar</button>
+    <button id="cCancelar" style="width:100%;margin-top:8px;display:none">Cancelar</button>
+    <button id="cOlvide" class="cLink" style="display:none">Olvidé mi contraseña</button>
+  </div>
+</div>
 <main>
 <h1>📦 Inventario de materiales</h1>
 <div id="msg"></div>
@@ -53,6 +66,7 @@
 <input type="file" id="iFile" accept=".xlsx,.xls,.csv" style="display:none">
 <p class="mut" style="text-align:center">Formato: columna A = código, B = nombre, C = cantidad. Elige si las cantidades se suman o reemplazan el stock. Al reemplazar, solo cambian los códigos que estén en el archivo.</p>
 <div class="row" style="margin-top:8px"><button id="bkExp">💾 Exportar respaldo</button><button id="bkImp">📂 Restaurar respaldo</button></div>
+<button id="cCambiar" style="width:100%;margin-top:8px">🔒 Cambiar contraseña</button>
 <input type="file" id="bkFile" accept=".json,.zip,application/json,application/zip,text/plain,*/*" style="display:none">
 </div>
 <div id="vIns" style="display:none">
@@ -132,6 +146,7 @@
 <script src="js/datos-iniciales.js"></script>
 <script src="js/almacen-local.js"></script>
 <script src="js/app.js"></script>
+<script src="js/candado.js"></script>
 <script src="js/instalar.js"></script>
 </body>
 </html>
