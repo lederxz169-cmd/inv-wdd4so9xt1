@@ -58,6 +58,7 @@
   <h2>Buscar</h2>
   <input id="q" type="search" placeholder="Buscar por código o nombre">
   <button class="p" id="scBtn" style="width:100%;margin-top:8px">📷 Escanear equipo (¿está o no está?)</button>
+  <button id="etBtn" style="width:100%;margin-top:8px">🏷️ Leer etiqueta de ONT (WiFi y contraseñas)</button>
 </div>
 
 <div class="card" id="list"><div class="empty">Cargando…</div></div>
@@ -132,6 +133,14 @@
   <div id="scRes" style="margin-top:10px"></div>
   <div class="row" style="margin-top:8px"><input id="scMan" placeholder="O escribe el serial / MAC" autocapitalize="characters"><button id="scBuscar" style="flex:0 0 90px">Buscar</button></div>
 </dialog>
+<dialog id="etDlg"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><h2 style="color:var(--tx);font-size:17px;margin:0;text-transform:none;letter-spacing:0">🏷️ Leer etiqueta de ONT</h2><button id="etX" style="flex:0 0 40px">✕</button></div>
+  <button class="p" id="etTomar" style="width:100%">📷 Tomar o elegir foto</button>
+  <input type="file" id="etFoto" accept="image/*" capture="environment" style="display:none">
+  <img id="etPrev" alt="" style="display:none;width:100%;max-height:30vh;object-fit:contain;border-radius:12px;margin-top:10px;background:#000">
+  <div id="etEst" class="mut" style="margin-top:10px;font-size:14px"></div>
+  <div id="etCampos"></div>
+  <details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Ver texto leído</summary><pre id="etTxt" style="white-space:pre-wrap;font-size:12px;color:var(--mut)"></pre></details>
+</dialog>
 <datalist id="codes"></datalist>
 </main>
 
@@ -155,6 +164,7 @@
 <script src="js/almacen-local.js"></script>
 <script src="js/app.js"></script>
 <script src="js/escaner.js"></script>
+<script src="js/etiqueta.js"></script>
 <script src="js/candado.js"></script>
 <script src="js/instalar.js"></script>
 </body>
