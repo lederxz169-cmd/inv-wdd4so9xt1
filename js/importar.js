@@ -78,7 +78,7 @@
       }
       if (!ya && mv.tipo === 'transferencia' && firmas[firmaTr(mv)]) { omitidos++; return; }
       if (ya && String(mv.id).indexOf('claude:') === 0) { omitidos++; return; }
-      var signo = mv.tipo === 'transferencia' && mv.efecto === 'resta' ? -1 : 1;
+      var signo = (mv.tipo === 'transferencia' || mv.tipo === 'ajuste') && mv.efecto === 'resta' ? -1 : 1;
       (mv.items || []).forEach(function (it, j) {
         var qty = parseInt(it.qty, 10) || 0, code = destinoCodigo(it), serial = SERIAL.test(norm(it.name));
         var f = { mv: i, it: j, mov: mv, code: code, name: it.name || (mats[safeId(code)] || {}).name || '', qty: qty, signo: signo, avisos: [], marcar: true };
@@ -111,7 +111,7 @@
           ? '🧾 Orden ' + esc((mv.orden || {}).orden) + ' · ' + esc((mv.orden || {}).tipo || 'Instalación') + ((mv.orden || {}).direccion ? ' · 📍 ' + esc(mv.orden.direccion) : '') + (mv.captura ? ' · 📷' : '')
           : mv.tipo === 'transferencia'
           ? '🔁 Transferencia · ' + esc((mv.origen || {}).nombre || '?') + ' → ' + esc((mv.destino || {}).nombre || '?') + ' (' + (mv.efecto === 'resta' ? 'resta' : 'suma') + ')'
-          : '➕ Ingreso de material';
+          : mv.tipo === 'ajuste' ? '✏️ Ajuste de inventario (resta)' : '➕ Ingreso de material';
         h += '<div class="imMov"><div style="font-weight:700">' + tit + '</div><div class="mut" style="font-size:12px">📅 ' + esc(fmt(mv.fecha)) + ' · ✉️ ' + esc((mv.correo || {}).asunto || 'sin asunto') + (mv.correo && mv.correo.fecha ? ' (' + esc(mv.correo.fecha) + ')' : '') + '</div>' + (mv.tipo === 'orden' ? '<div class="mut" style="font-size:12px">Desmarca un material si no quieres que se descuente del stock.</div>' : '') + '</div>';
       }
       h += '<label class="imFila"><input type="checkbox" data-f="' + n + '"' + (f.marcar ? ' checked' : '') + ' style="width:auto;padding:0">'
