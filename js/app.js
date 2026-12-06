@@ -445,7 +445,19 @@ $('bkExp').onclick=function(){if(window.respaldo){window.respaldo.exportar();say
 $('bkImp').onclick=function(){$('bkFile').click()};
 $('bkFile').onchange=function(){var f=this.files[0],inp=this;if(!f)return;
   if(!confirm('Esto reemplaza todos los datos actuales por los del respaldo. ¿Continuar?')){inp.value='';return}
-  var r=new FileReader();r.onload=function(){try{window.respaldo.restaurar(r.result);say('Respaldo restaurado')}catch(e){say('El archivo de respaldo no es válido',true)}inp.value=''};r.readAsText(f)};
+  var r=new FileReader();
+  r.onload=function(){try{
+      var txt;
+      if(/\.zip$/i.test(f.name)){ // respaldo comprimido: se busca el .json adentro
+        if(typeof XLSX==='undefined'||!XLSX.CFB)throw new Error('sin lector zip');
+        var z=XLSX.CFB.read(new Uint8Array(r.result),{type:'array'}),ent=null;
+        z.FileIndex.forEach(function(e,i){if(!ent&&/\.json$/i.test(z.FullPaths[i]||e.name)&&e.content&&e.content.length)ent=e});
+        if(!ent)throw new Error('el zip no tiene .json');
+        txt=new TextDecoder('utf-8').decode(ent.content instanceof Uint8Array?ent.content:new Uint8Array(ent.content));
+      }else{txt=new TextDecoder('utf-8').decode(new Uint8Array(r.result))}
+      window.respaldo.restaurar(txt);say('Respaldo restaurado')
+    }catch(e){say('El archivo de respaldo no es válido',true)}inp.value=''};
+  r.readAsArrayBuffer(f)};
 
 /* ---------- Arranque ---------- */
 $('tDate').value=today();tLine();renderTr();renderRet();
