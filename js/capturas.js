@@ -10,16 +10,20 @@
   function abrir() {
     return new Promise(function (ok, mal) {
       if (bd) return ok(bd);
-      var r = indexedDB.open(BD, 1);
-      r.onupgradeneeded = function () { r.result.createObjectStore(TABLA); };
+      var r = indexedDB.open(BD, 2);
+      r.onupgradeneeded = function () {
+        var d = r.result;
+        if (!d.objectStoreNames.contains(TABLA)) d.createObjectStore(TABLA);
+        if (!d.objectStoreNames.contains('fotos')) d.createObjectStore('fotos', { keyPath: 'id', autoIncrement: true }).createIndex('orden', 'orden');
+      };
       r.onsuccess = function () { bd = r.result; ok(bd); };
       r.onerror = function () { mal(r.error); };
     });
   }
-  function op(modo, fn) {
+  function op(modo, fn, tabla) {
     return abrir().then(function (d) {
       return new Promise(function (ok, mal) {
-        var t = d.transaction(TABLA, modo), s = t.objectStore(TABLA), r = fn(s);
+        var t = d.transaction(tabla || TABLA, modo), s = t.objectStore(tabla || TABLA), r = fn(s);
         t.oncomplete = function () { ok(r && r.result); };
         t.onerror = function () { mal(t.error); };
       });
@@ -100,4 +104,137 @@
     b = e.target.closest('[data-capadd]');
     if (b) { e.stopPropagation(); adjuntar(b.getAttribute('data-capadd')); }
   }, true);
+})();
+
+/*
+ * Fotos de los equipos de cada orden (varias por orden), tomadas con la cámara o elegidas de la galería.
+ * Se guardan en IndexedDB (tabla "fotos"), unidas al número de orden.
+ */
+(function () {
+  var $ = function (i) { return document.getElementById(i); };
+  function abrir() {
+    return new Promise(function (ok, mal) {
+      var r = indexedDB.open('inv-capturas', 2);
+      r.onupgradeneeded = function () {
+        var d = r.result;
+        if (!d.objectStoreNames.contains('capturas')) d.createObjectStore('capturas');
+        if (!d.objectStoreNames.contains('fotos')) d.createObjectStore('fotos', { keyPath: 'id', autoIncrement: true }).createIndex('orden', 'orden');
+      };
+      r.onsuccess = function () { ok(r.result); };
+      r.onerror = function () { mal(r.error); };
+    });
+  }
+  function tx(modo, fn) {
+    return abrir().then(function (d) {
+      return new Promise(function (ok, mal) {
+        var t = d.transaction('fotos', modo), r = fn(t.objectStore('fotos'));
+        t.oncomplete = function () { ok(r && r.result); d.close(); };
+        t.onerror = function () { mal(t.error); d.close(); };
+      });
+    });
+  }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function deOrden(o) { return tx('readonly', function (s) { return s.index('orden').getAll(String(o)); }); }
+
+  window.FOTOS_N = {};
+  tx('readonly', function (s) { return s.getAll(); }).then(function (a) {
+    (a || []).forEach(function (f) { window.FOTOS_N[f.orden] = (window.FOTOS_N[f.orden] || 0) + 1; });
+    window.dispatchEvent(new Event('capturas'));
+  }).catch(function () {});
+
+  // Bloque que va dentro del detalle de cada orden.
+  window.fotosHtml = function (v) {
+    var o = v && v.orden; if (!o) return '';
+    return '<div style="margin-top:12px;font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--ac)">📸 FOTOS DE EQUIPOS (' + (window.FOTOS_N[o] || 0) + ')</div>' +
+      '<div data-fotos="' + esc(o) + '" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px"></div>' +
+      '<div class="row" style="margin-top:8px"><button data-foto-cam="' + esc(o) + '">📸 Tomar foto</button><button data-foto-gal="' + esc(o) + '">🖼️ De la galería</button></div>';
+  };
+
+  function pintar(el) {
+    var o = el.getAttribute('data-fotos');
+    el.setAttribute('data-hecho', o);
+    (el._urls || []).forEach(function (u) { URL.revokeObjectURL(u); }); el._urls = [];
+    if (!o) { el.innerHTML = ''; return; }
+    deOrden(o).then(function (fs) {
+      if (el.getAttribute('data-fotos') !== o) return;
+      el.innerHTML = (fs || []).map(function (f) {
+        var u = URL.createObjectURL(f.img); el._urls.push(u);
+        return '<img data-foto-ver="' + f.id + '" src="' + u + '" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--bd);cursor:pointer">';
+      }).join('') || '<div class="mut" style="grid-column:1/-1;font-size:13px">Sin fotos todavía.</div>';
+    });
+  }
+  function repintar(o) {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-fotos]'), function (el) { if (!o || el.getAttribute('data-fotos') === o) pintar(el); });
+  }
+  // Cada vez que aparece un bloque de fotos en pantalla, se llenan sus miniaturas.
+  new MutationObserver(function () {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-fotos]'), function (el) {
+      if (el.getAttribute('data-hecho') !== el.getAttribute('data-fotos')) pintar(el);
+    });
+  }).observe(document.body, { childList: true, subtree: true });
+
+  function guardar(o, file) {
+    var im = new Image(), u = URL.createObjectURL(file);
+    im.onload = function () {
+      URL.revokeObjectURL(u);
+      var k = Math.min(1, 1280 / Math.max(im.width, im.height)), w = Math.round(im.width * k), h = Math.round(im.height * k);
+      var cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(im, 0, 0, w, h);
+      cv.toBlob(function (blob) {
+        tx('readwrite', function (s) { return s.add({ orden: String(o), img: blob, creada: Date.now() }); }).then(function () {
+          window.FOTOS_N[o] = (window.FOTOS_N[o] || 0) + 1; repintar(o); window.dispatchEvent(new Event('capturas'));
+        }).catch(function () { alert('No se pudo guardar la foto'); });
+      }, 'image/jpeg', 0.72);
+    };
+    im.src = u;
+  }
+  function pedir(o, camara) {
+    if (!o) { alert('Escribe primero el número de orden'); return; }
+    var inp = document.createElement('input');
+    inp.type = 'file'; inp.accept = 'image/*'; if (camara) inp.setAttribute('capture', 'environment');
+    if (!camara) inp.multiple = true;
+    inp.onchange = function () { Array.prototype.forEach.call(inp.files, function (f) { guardar(o, f); }); };
+    inp.click();
+  }
+  function ver(id) {
+    tx('readonly', function (s) { return s.get(id); }).then(function (f) {
+      if (!f) return;
+      var u = URL.createObjectURL(f.img), host = document.querySelector('dialog[open]') || document.body, d = document.createElement('div');
+      d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.94);display:flex;flex-direction:column;align-items:center;padding:12px;overflow:auto';
+      d.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;max-width:560px;color:#fff;margin-bottom:8px"><b>📸 Orden ' + esc(f.orden) + ' · ' + new Date(f.creada).toLocaleString('es-CO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '</b><span style="display:flex;gap:6px"><button class="d" data-b>🗑️ Borrar</button><button data-c>✕ Cerrar</button></span></div><img style="max-width:560px;width:100%;border-radius:10px">';
+      d.querySelector('img').src = u;
+      var cerrar = function () { URL.revokeObjectURL(u); d.remove(); };
+      d.querySelector('[data-c]').onclick = cerrar;
+      d.querySelector('[data-b]').onclick = function () {
+        if (!confirm('¿Borrar esta foto?')) return;
+        tx('readwrite', function (s) { return s.delete(id); }).then(function () {
+          window.FOTOS_N[f.orden] = Math.max(0, (window.FOTOS_N[f.orden] || 1) - 1); cerrar(); repintar(f.orden); window.dispatchEvent(new Event('capturas'));
+        });
+      };
+      d.onclick = function (e) { if (e.target === d) cerrar(); };
+      host.appendChild(d);
+    });
+  }
+
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-foto-cam],[data-foto-gal],[data-foto-ver],#fFormCam,#fFormGal');
+    if (!b) return;
+    e.stopPropagation();
+    if (b.id === 'fFormCam' || b.id === 'fFormGal') return pedir(($('nOrden').value || '').trim(), b.id === 'fFormCam');
+    if (b.hasAttribute('data-foto-ver')) return ver(+b.getAttribute('data-foto-ver'));
+    pedir(b.getAttribute('data-foto-cam') || b.getAttribute('data-foto-gal'), b.hasAttribute('data-foto-cam'));
+  }, true);
+
+  // Bloque de fotos en el formulario de la orden (antes del botón Guardar).
+  function enFormulario() {
+    var btn = $('nBtn'); if (!btn || $('fForm')) return;
+    var box = document.createElement('div');
+    box.id = 'fForm';
+    box.style.cssText = 'border:1px dashed var(--bd);border-radius:8px;padding:8px;margin-bottom:8px';
+    box.innerHTML = '<h2>📸 Fotos de equipos</h2><div class="mut" style="font-size:13px;margin-bottom:6px">Quedan guardadas en esta orden (según el número de orden).</div><div id="fFormGrid" data-fotos="" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"></div><div class="row" style="margin-top:8px"><button id="fFormCam">📸 Tomar foto</button><button id="fFormGal">🖼️ De la galería</button></div>';
+    btn.parentNode.insertBefore(box, btn);
+    var sync = function () { var g = $('fFormGrid'), v = ($('nOrden').value || '').trim(); if (g.getAttribute('data-fotos') !== v) { g.setAttribute('data-fotos', v); pintar(g); } };
+    $('nOrden').addEventListener('input', sync);
+    setInterval(sync, 800); // por si el número cambia al editar o limpiar el formulario
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enFormulario); else enFormulario();
 })();
