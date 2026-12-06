@@ -137,7 +137,7 @@
     plan.dias.forEach(function (mv) { fotoIds[mv.id] = 1; db.collection('asistencia').doc(mv.dia.fecha).set(mv.dia); });
     plan.fotos.forEach(function (mv) {
       fotoIds[mv.id] = 1;
-      if (window.fotoGuardar) fetch(mv.img).then(function (r) { return r.blob(); }).then(function (b) { return window.fotoGuardar(mv.orden, mv.etiqueta || 'Foto', b); }).catch(function () {});
+      if (window.fotoGuardar) fetch(mv.img).then(function (r) { return r.blob(); }).then(function (b) { return window.fotoGuardar(mv.orden, mv.etiqueta || 'Foto', b, true); }).catch(function () {});
     });
     var col = db.collection('materiales'), tcol = db.collection('transferencias');
     var mats = leer('materiales'), cambios = {}, trIds = [], movIds = {}, ahora = Date.now();

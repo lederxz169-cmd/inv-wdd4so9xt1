@@ -209,10 +209,11 @@
     im.src = u;
   }
   // Guarda una foto en un espacio; si ya había una con ese nombre, la reemplaza.
-  window.fotoGuardar = function (o, etiqueta, blob) {
+  window.fotoGuardar = function (o, etiqueta, blob, sinReemplazar) {
     o = String(o);
     return deOrden(o).then(function (fs) {
       var viejas = (fs || []).filter(function (f) { return (f.etiqueta || 'Foto') === etiqueta; });
+      if (sinReemplazar && viejas.length) return; // al importar: si ya hay foto en ese espacio, se deja la del celular
       return tx('readwrite', function (s) {
         viejas.forEach(function (f) { s.delete(f.id); });
         return s.add({ orden: o, etiqueta: etiqueta, img: blob, creada: Date.now() });
