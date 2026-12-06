@@ -2,7 +2,7 @@
  * Service worker: guarda la app en el celular para que abra sin internet.
  * Al cambiar cualquier archivo de la app, subir el número de VERSION para que el celular baje la nueva.
  */
-var VERSION = 'inventario-v9';
+var VERSION = 'inventario-v10';
 var ARCHIVOS = [
   './',
   './index.html',
@@ -16,6 +16,7 @@ var ARCHIVOS = [
   './js/escaner.js',
   './js/etiqueta.js',
   './js/importar.js',
+  './js/capturas.js',
   './iconos/icono-180.png',
   './iconos/icono-192.png',
   './iconos/icono-512.png',

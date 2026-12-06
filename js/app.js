@@ -186,7 +186,8 @@ async function toggleEstado(id){var v=ins[id];if(!v)return;var n=v.estado==='Ter
 function extraHtml(v){var h='';
   if((v.devoluciones||[]).length)h+='<div style="font-size:14px;margin-top:6px"><span class="mut">Devolución de equipo (descontado del stock):</span><br>'+v.devoluciones.map(function(m){var nm=m.name||(items[safeId(m.code)]||{}).name||'';return '• '+esc(nm||'Sin nombre')+' ('+esc(m.code)+') — '+m.qty+(m.qty===1?' unidad':' unidades')}).join('<br>')+'</div>';
   if((v.retirados||[]).length)h+='<div style="font-size:14px;margin-top:6px"><span class="mut">Equipo retirado del cliente:</span></div><div style="border:1px solid var(--bd);border-radius:10px;overflow:hidden;margin-top:4px">'+v.retirados.map(function(x){return '<div style="display:flex;justify-content:space-between;gap:8px;padding:7px 10px;border-top:1px solid var(--bd);font-size:13px"><b>'+esc(x.name)+'</b><span style="font-family:ui-monospace,Menlo,monospace" class="mut">'+esc(x.code)+'</span></div>'}).join('').replace('border-top:1px solid var(--bd);','')+'</div>';
-  return h}
+  return h+(window.capHtml?window.capHtml(v):'')}
+window.addEventListener('capturas',function(){try{renderIns()}catch(e){}});
 function retLine(n,c){var r=document.createElement('div');r.className='row';
   r.innerHTML='<input class="rn" placeholder="Nombre del equipo"><input class="rc" placeholder="Código / serie"><button class="d" style="flex:0 0 44px">✕</button>';
   r.querySelector('button').onclick=function(){r.remove()};
