@@ -53,11 +53,12 @@
   function armarPlan(datos) {
     var hechos = leer('importados'), mats = leer('materiales');
     var stock = {}; Object.keys(mats).forEach(function (k) { stock[mats[k].code] = mats[k].qty; });
-    var filas = [], fotos = [], omitidos = 0, insP = leer('instalaciones'), trP = leer('transferencias');
+    var filas = [], fotos = [], dias = [], asisP = leer('asistencia'), omitidos = 0, insP = leer('instalaciones'), trP = leer('transferencias');
     function firmaTr(t) { return [t.fecha, (t.origen || {}).cedula, (t.destino || {}).cedula, (t.equipos || t.items || []).map(function (e) { return norm(e.code) + 'x' + e.qty; }).sort().join(',')].join('|'); }
     var firmas = {}; Object.keys(trP).forEach(function (k) { firmas[firmaTr(trP[k])] = 1; });
     (datos.movimientos || []).forEach(function (mv, i) {
       var ya = !!hechos[mv.id];
+      if (mv.tipo === 'asistencia') { var dd = mv.dia || {}; if (!ya && dd.fecha && !asisP[dd.fecha]) dias.push(mv); return; }
       if (mv.tipo === 'foto') { if (!ya && mv.img && mv.orden) fotos.push(mv); return; }
       if (mv.tipo === 'orden') {
         var o = mv.orden || {};
@@ -95,14 +96,15 @@
         filas.push(f);
       });
     });
-    return { datos: datos, filas: filas, fotos: fotos, omitidos: omitidos };
+    return { datos: datos, filas: filas, fotos: fotos, dias: dias, omitidos: omitidos };
   }
 
   function pintarPlan() {
     var F = plan.filas;
     var om = plan.omitidos ? '<div class="mut" style="margin-bottom:8px">🔵 ' + plan.omitidos + ' orden(es) o movimiento(s) ya estaban en el celular y se omiten. Lo que ya tienes no se borra.</div>' : '';
     if (plan.fotos.length) om += '<div style="margin-bottom:8px">📸 Se van a agregar <b>' + plan.fotos.length + '</b> foto(s) de equipos a sus órdenes.</div>';
-    if (!F.length && !plan.fotos.length) { cuerpo.innerHTML = om + '<div class="empty">No hay nada nuevo para pasar al celular.</div>'; return; }
+    if (plan.dias.length) om += '<div style="margin-bottom:8px">⏰ Se van a agregar <b>' + plan.dias.length + '</b> día(s) de asistencia (los días que ya tienes en el celular no se tocan).</div>';
+    if (!F.length && !plan.fotos.length && !plan.dias.length) { cuerpo.innerHTML = om + '<div class="empty">No hay nada nuevo para pasar al celular.</div>'; return; }
     var h = om + '<div class="mut" style="margin-bottom:8px">Revisa y desmarca lo que no quieras importar. Nada se aplica hasta que toques <b>Importar</b>.</div>';
     var ultimo = -1;
     F.forEach(function (f, n) {
@@ -130,8 +132,9 @@
   function aplicar() {
     if (!db) return aviso('Espera un momento y vuelve a intentar', true);
     var marcadas = plan.filas.filter(function (f, n) { var c = cuerpo.querySelector('input[data-f="' + n + '"]'); return c && c.checked; });
-    if (!marcadas.length && !plan.fotos.length) return aviso('No hay nada marcado para importar', true);
+    if (!marcadas.length && !plan.fotos.length && !plan.dias.length) return aviso('No hay nada marcado para importar', true);
     var fotoIds = {};
+    plan.dias.forEach(function (mv) { fotoIds[mv.id] = 1; db.collection('asistencia').doc(mv.dia.fecha).set(mv.dia); });
     plan.fotos.forEach(function (mv) {
       fotoIds[mv.id] = 1;
       if (window.fotoGuardar) fetch(mv.img).then(function (r) { return r.blob(); }).then(function (b) { return window.fotoGuardar(mv.orden, mv.etiqueta || 'Foto', b); }).catch(function () {});
@@ -174,7 +177,7 @@
     imps[impId] = { fecha: ahora, archivo: plan.nombre || '', movimientos: Object.keys(movIds), cambios: Object.keys(cambios).map(function (c) { return cambios[c]; }), transferencias: trIds, instalaciones: insIds, filas: marcadas.length };
     escribir('importados', hechos); escribir('importaciones', imps);
     dlg.close(); pintarHistorial();
-    aviso('Importado: ' + marcadas.length + ' línea(s) de ' + Object.keys(movIds).length + ' movimiento(s)' + (plan.fotos.length ? ' y ' + plan.fotos.length + ' foto(s)' : ''));
+    aviso('Importado: ' + marcadas.length + ' línea(s) de ' + Object.keys(movIds).length + ' movimiento(s)' + (plan.fotos.length ? ' y ' + plan.fotos.length + ' foto(s)' : '') + (plan.dias.length ? ' y ' + plan.dias.length + ' día(s) de asistencia' : ''));
   }
 
   function deshacer(impId) {

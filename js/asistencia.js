@@ -108,7 +108,10 @@
 
   // ---------- Pantalla ----------
   function crearVista() {
-    var tabs = document.querySelector('.tabs'); if (!tabs || $('tAs')) return;
+    var tabs = document.querySelector('.tabs') || ($('tTr') && $('tTr').parentNode); if (!tabs || $('tAs')) return;
+    var st = document.createElement('style');
+    st.textContent = '.tabs4 button{font-size:11.5px;padding:10px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}';
+    document.head.appendChild(st);
     var b = document.createElement('button'); b.id = 'tAs'; b.textContent = '⏰ Asistencia'; tabs.appendChild(b);
     tabs.classList.add('tabs4');
     var v = document.createElement('div'); v.id = 'vAs'; v.style.display = 'none';
