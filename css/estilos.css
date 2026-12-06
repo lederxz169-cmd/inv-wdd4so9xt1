@@ -96,3 +96,7 @@ html.bloqueada main,html.bloqueada body>dialog{visibility:hidden}
 .etF input{font-family:ui-monospace,Menlo,monospace;font-size:15px}
 .etNota{margin-top:10px;padding:10px;border:1px solid var(--bd);border-radius:12px;background:var(--bg)}
 .etNota pre{white-space:pre-wrap;font-family:ui-monospace,Menlo,monospace;font-size:14px;margin:6px 0 0;color:var(--tx)}
+/* Importar movimientos */
+#imDlg{width:min(96vw,480px);max-height:92vh;overflow:auto}
+.imMov{margin-top:12px;padding:8px 10px;border-radius:10px;background:rgba(239,68,68,.12)}
+.imFila{display:flex;gap:10px;align-items:flex-start;padding:8px 4px;border-bottom:1px dashed var(--bd);font-size:14px}

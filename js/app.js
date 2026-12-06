@@ -251,6 +251,28 @@ function markDups(){var anyD=false;
     Array.prototype.forEach.call(rows,function(r){var lc=r.querySelector('.lc');if(!lc)return;var c=norm(lc.value);if(!c)return;cnt[c]=(cnt[c]||0)+1});
     Array.prototype.forEach.call(rows,function(r){var lc=r.querySelector('.lc');if(!lc)return;var c=norm(lc.value),d=!!c&&cnt[c]>1;if(d)anyD=true;lc.style.borderColor=d?RED:'';lc.style.boxShadow=d?REDS:''})});
   $('hCod').style.display=anyD?'block':'none'}
+/* Accesorios automáticos: por cada DECO, 1 HDMI + 1 PILA AA X2 + 1 CONTROL; por cada DONGLE, 1 PILA AAA X2. */
+var ACC=[{k:'HDMI',code:'00008271',name:'HDMI',por:'deco'},{k:'PAA',code:'00009088',name:'PILA AA X2',por:'deco'},{k:'CTRL',code:'00008423',name:'CONTROL',por:'deco'},{k:'PAAA',code:'00009089',name:'PILA AAA X2',por:'dongle'}],accOff={};
+function accCode(a){if(items[safeId(a.code)])return a.code;var best=null;Object.keys(items).forEach(function(k){var m=items[k];if((m.name||'').trim().toUpperCase()===a.name&&(!best||m.qty>best.qty))best=m});return best?best.code:a.code}
+function syncAcc(){
+  var rows=Array.prototype.slice.call($('nLines').children),n={deco:0,dongle:0},manual={};
+  rows.forEach(function(r){var lc=r.querySelector('.lc');if(!lc)return;var c=norm(lc.value);if(!c)return;
+    if(r.dataset.auto){return}
+    manual[c]=1;var nm=((items[safeId(c)]||{}).name||'').toUpperCase(),q=parseInt(r.querySelector('.lq').value,10)||1;
+    if(/DECO/.test(nm))n.deco+=q;else if(/DONGLE/.test(nm))n.dongle+=q});
+  ACC.forEach(function(a){var code=accCode(a),row=rows.filter(function(r){return r.dataset.auto===a.k})[0],cant=n[a.por];
+    if(!cant||accOff[a.k]||manual[code]){if(row&&!row.dataset.editado)row.remove();return}
+    if(!row){addLine();row=$('nLines').lastChild;row.dataset.auto=a.k;row.querySelector('.lc').value=code;row.querySelector('.lc').oninput();
+      var tag=document.createElement('div');tag.className='mut';tag.style.cssText='font-size:12px;margin:-4px 0 6px';tag.textContent='⚙️ Agregado automático por '+(a.por==='deco'?'deco':'dongle');row.insertBefore(tag,row.querySelector('.li'));
+      row.querySelector('.lq').addEventListener('input',function(){row.dataset.editado='1'});
+      row.querySelector('button').addEventListener('click',function(){accOff[a.k]=true},true)}
+    if(!row.dataset.editado)row.querySelector('.lq').value=cant});
+}
+$('nLines').addEventListener('input',function(e){if(!(e.target.closest('[data-auto]')))setTimeout(syncAcc,0)});
+$('nLines').addEventListener('change',function(e){if(!(e.target.closest('[data-auto]')))setTimeout(syncAcc,0)});
+$('nLines').addEventListener('click',function(e){if(e.target.tagName==='BUTTON'&&!e.target.closest('[data-auto]'))setTimeout(syncAcc,0)});
+var _resetForm=resetForm;resetForm=function(){accOff={};_resetForm()};$('nCancel').onclick=function(){resetForm()};
+var _startEdit=startEdit;startEdit=function(id){accOff={HDMI:1,PAA:1,CTRL:1,PAAA:1};_startEdit(id)};
 ['nLines','devLines'].forEach(function(id){$(id).addEventListener('input',markDups);$(id).addEventListener('change',markDups);$(id).addEventListener('click',function(){setTimeout(markDups,0)})});
 function chkCode(){var c=norm($('aCode').value),ex=c&&items[safeId(c)];
   $('hCode').style.display=ex?'block':'none';$('hCode').textContent=ex?'⚠️ Este código ya existe ('+(ex.name||'sin nombre')+', '+ex.qty+' en stock). Las unidades se sumarán.':'';

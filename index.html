@@ -52,6 +52,13 @@
   <p class="mut" style="margin:8px 0 0">Si el código ya existe, la cantidad se suma al stock.</p>
 </div>
 
+<div class="card">
+  <h2>Movimientos del correo</h2>
+  <button class="p" id="imBtn" style="width:100%">📥 Importar movimientos</button>
+  <input type="file" id="imFile" accept=".json,.zip,application/json,application/zip,text/plain,*/*" style="display:none">
+  <details style="margin-top:8px"><summary class="mut" style="cursor:pointer">Historial de importaciones (<span id="imHistN">0</span>)</summary><div id="imHist"></div></details>
+</div>
+
 <details class="card" id="grupos" style="display:none"><summary style="cursor:pointer;font-weight:600"></summary><div id="gList" style="margin-top:8px"></div></details>
 
 <div class="card">
@@ -145,6 +152,7 @@
     <button class="d" id="etBorrarTodas" style="width:100%;margin-top:8px">Eliminar todas las notas</button>
   </details>
 </dialog>
+<dialog id="imDlg"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><h2 style="color:var(--tx);font-size:17px;margin:0;text-transform:none;letter-spacing:0">📥 Revisar antes de importar</h2><button id="imX" style="flex:0 0 40px">✕</button></div><div id="imCuerpo"></div></dialog>
 <datalist id="codes"></datalist>
 </main>
 
@@ -169,6 +177,7 @@
 <script src="js/app.js"></script>
 <script src="js/escaner.js"></script>
 <script src="js/etiqueta.js"></script>
+<script src="js/importar.js"></script>
 <script src="js/candado.js"></script>
 <script src="js/instalar.js"></script>
 </body>

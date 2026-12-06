@@ -7,7 +7,7 @@
  */
 (function () {
   var PREFIJO = 'inv:';
-  var COLECCIONES = ['materiales', 'instalaciones', 'transferencias', 'entregas', 'receptores', 'notas', 'minimos', 'etiquetas'];
+  var COLECCIONES = ['materiales', 'instalaciones', 'transferencias', 'entregas', 'receptores', 'notas', 'minimos', 'etiquetas', 'importados', 'importaciones'];
   var oyentes = {};
 
   function leer(nombre) {
