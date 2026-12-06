@@ -53,7 +53,7 @@
 <input type="file" id="iFile" accept=".xlsx,.xls,.csv" style="display:none">
 <p class="mut" style="text-align:center">Formato: columna A = código, B = nombre, C = cantidad. Elige si las cantidades se suman o reemplazan el stock. Al reemplazar, solo cambian los códigos que estén en el archivo.</p>
 <div class="row" style="margin-top:8px"><button id="bkExp">💾 Exportar respaldo</button><button id="bkImp">📂 Restaurar respaldo</button></div>
-<input type="file" id="bkFile" accept=".json" style="display:none">
+<input type="file" id="bkFile" accept=".json,application/json,text/plain,*/*" style="display:none">
 </div>
 <div id="vIns" style="display:none">
 <div class="card" id="retBox" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-weight:600">📤 Equipos retirados</span><span style="display:flex;gap:10px;align-items:center"><span id="rSum" class="mut" style="font-size:13px"></span><span style="color:var(--ac);font-size:18px">›</span></span></div>
