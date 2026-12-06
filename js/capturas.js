@@ -106,9 +106,11 @@
   }, true);
 })();
 
+
 /*
- * Fotos de los equipos de cada orden (varias por orden), tomadas con la cámara o elegidas de la galería.
- * Se guardan en IndexedDB (tabla "fotos"), unidas al número de orden.
+ * Fotos de los equipos de cada orden, con su nombre: ONT, Deco 1, Deco 2, Dongle 1, Access point 1...
+ * Los espacios salen solos según los equipos de la orden; también se puede agregar "Otra foto" con el nombre que se quiera.
+ * Se guardan en IndexedDB (tabla "fotos"), unidas al número de orden. Si se toma otra foto en el mismo espacio, reemplaza la anterior.
  */
 (function () {
   var $ = function (i) { return document.getElementById(i); };
@@ -135,79 +137,114 @@
   }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
   function deOrden(o) { return tx('readonly', function (s) { return s.index('orden').getAll(String(o)); }); }
+  function avisar() { window.dispatchEvent(new Event('capturas')); }
+
+  // Espacios de foto según los equipos: [{name, qty}] -> ['ONT', 'Deco 1', 'Deco 2', ...]
+  window.fotoEspacios = function (mats) {
+    var c = { ONT: 0, Deco: 0, Dongle: 0, 'Access point': 0 };
+    (mats || []).forEach(function (m) {
+      var n = String(m.name || '').trim().toUpperCase(), q = parseInt(m.qty, 10) || 1;
+      if (/^ONT\b/.test(n)) c.ONT += q; else if (/^DECO\b/.test(n)) c.Deco += q;
+      else if (/^DONGLE\b/.test(n)) c.Dongle += q; else if (/ACCES+ ?POINT/.test(n)) c['Access point'] += q;
+    });
+    var r = [];
+    Object.keys(c).forEach(function (k) {
+      for (var i = 1; i <= c[k]; i++) r.push(k === 'ONT' ? (c[k] > 1 ? 'ONT ' + i : 'ONT') : k + ' ' + i);
+    });
+    return r;
+  };
 
   window.FOTOS_N = {};
   tx('readonly', function (s) { return s.getAll(); }).then(function (a) {
     (a || []).forEach(function (f) { window.FOTOS_N[f.orden] = (window.FOTOS_N[f.orden] || 0) + 1; });
-    window.dispatchEvent(new Event('capturas'));
+    avisar();
   }).catch(function () {});
 
-  // Bloque que va dentro del detalle de cada orden.
-  window.fotosHtml = function (v) {
+  // Bloque dentro del detalle de cada orden. mats: materiales con nombre.
+  window.fotosHtml = function (v, mats) {
     var o = v && v.orden; if (!o) return '';
     return '<div style="margin-top:12px;font-size:12px;font-weight:700;letter-spacing:.04em;color:var(--ac)">📸 FOTOS DE EQUIPOS (' + (window.FOTOS_N[o] || 0) + ')</div>' +
-      '<div data-fotos="' + esc(o) + '" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px"></div>' +
-      '<div class="row" style="margin-top:8px"><button data-foto-cam="' + esc(o) + '">📸 Tomar foto</button><button data-foto-gal="' + esc(o) + '">🖼️ De la galería</button></div>';
+      '<div data-fotos="' + esc(o) + '" data-esp="' + esc(window.fotoEspacios(mats || v.materiales).join('|')) + '" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px"></div>';
   };
 
+  var CASILLA = 'aspect-ratio:1;border-radius:8px;cursor:pointer;position:relative;overflow:hidden;';
   function pintar(el) {
-    var o = el.getAttribute('data-fotos');
-    el.setAttribute('data-hecho', o);
-    (el._urls || []).forEach(function (u) { URL.revokeObjectURL(u); }); el._urls = [];
-    if (!o) { el.innerHTML = ''; return; }
+    var o = el.getAttribute('data-fotos'), esp = (el.getAttribute('data-esp') || '').split('|').filter(Boolean), llave = o + '#' + esp.join('|');
+    el.setAttribute('data-hecho', llave);
+    if (!o) { el.innerHTML = '<div class="mut" style="grid-column:1/-1;font-size:13px">Escribe el número de orden para tomar las fotos.</div>'; return; }
     deOrden(o).then(function (fs) {
-      if (el.getAttribute('data-fotos') !== o) return;
-      el.innerHTML = (fs || []).map(function (f) {
-        var u = URL.createObjectURL(f.img); el._urls.push(u);
-        return '<img data-foto-ver="' + f.id + '" src="' + u + '" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px;border:1px solid var(--bd);cursor:pointer">';
-      }).join('') || '<div class="mut" style="grid-column:1/-1;font-size:13px">Sin fotos todavía.</div>';
+      if (el.getAttribute('data-hecho') !== llave) return;
+      (el._urls || []).forEach(function (u) { URL.revokeObjectURL(u); }); el._urls = [];
+      var por = {}; (fs || []).forEach(function (f) { var e = f.etiqueta || 'Foto'; if (!por[e] || por[e].creada < f.creada) por[e] = f; });
+      var todas = esp.slice(); Object.keys(por).forEach(function (e) { if (todas.indexOf(e) < 0) todas.push(e); });
+      el.innerHTML = todas.map(function (e) {
+        var f = por[e];
+        if (f) {
+          var u = URL.createObjectURL(f.img); el._urls.push(u);
+          return '<div data-foto-ver="' + f.id + '" style="' + CASILLA + 'border:1px solid var(--bd)"><img src="' + u + '" style="width:100%;height:100%;object-fit:cover;display:block"><span style="position:absolute;left:0;right:0;bottom:0;padding:3px 4px;font-size:11px;font-weight:700;color:#fff;background:rgba(0,0,0,.65);text-align:center">✅ ' + esc(e) + '</span></div>';
+        }
+        return '<div data-foto-tomar="' + esc(o) + '" data-et="' + esc(e) + '" style="' + CASILLA + 'border:1px dashed var(--ac);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;font-weight:700;text-align:center;padding:4px"><span style="font-size:22px">📸</span>' + esc(e) + '</div>';
+      }).join('') + '<div data-foto-otra="' + esc(o) + '" style="' + CASILLA + 'border:1px dashed var(--bd);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px;text-align:center" class="mut"><span style="font-size:22px">➕</span>Otra foto</div>';
     });
   }
   function repintar(o) {
     Array.prototype.forEach.call(document.querySelectorAll('[data-fotos]'), function (el) { if (!o || el.getAttribute('data-fotos') === o) pintar(el); });
   }
-  // Cada vez que aparece un bloque de fotos en pantalla, se llenan sus miniaturas.
-  new MutationObserver(function () {
+  function revisar() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-fotos]'), function (el) {
-      if (el.getAttribute('data-hecho') !== el.getAttribute('data-fotos')) pintar(el);
+      var llave = el.getAttribute('data-fotos') + '#' + (el.getAttribute('data-esp') || '').split('|').filter(Boolean).join('|');
+      if (el.getAttribute('data-hecho') !== llave) pintar(el);
     });
-  }).observe(document.body, { childList: true, subtree: true });
+  }
+  new MutationObserver(revisar).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-fotos', 'data-esp'] });
 
-  function guardar(o, file) {
+  function comprimir(file, listo) {
     var im = new Image(), u = URL.createObjectURL(file);
     im.onload = function () {
       URL.revokeObjectURL(u);
       var k = Math.min(1, 1280 / Math.max(im.width, im.height)), w = Math.round(im.width * k), h = Math.round(im.height * k);
       var cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.getContext('2d').drawImage(im, 0, 0, w, h);
-      cv.toBlob(function (blob) {
-        tx('readwrite', function (s) { return s.add({ orden: String(o), img: blob, creada: Date.now() }); }).then(function () {
-          window.FOTOS_N[o] = (window.FOTOS_N[o] || 0) + 1; repintar(o); window.dispatchEvent(new Event('capturas'));
-        }).catch(function () { alert('No se pudo guardar la foto'); });
-      }, 'image/jpeg', 0.72);
+      cv.toBlob(listo, 'image/jpeg', 0.72);
     };
     im.src = u;
   }
-  function pedir(o, camara) {
+  // Guarda una foto en un espacio; si ya había una con ese nombre, la reemplaza.
+  window.fotoGuardar = function (o, etiqueta, blob) {
+    o = String(o);
+    return deOrden(o).then(function (fs) {
+      var viejas = (fs || []).filter(function (f) { return (f.etiqueta || 'Foto') === etiqueta; });
+      return tx('readwrite', function (s) {
+        viejas.forEach(function (f) { s.delete(f.id); });
+        return s.add({ orden: o, etiqueta: etiqueta, img: blob, creada: Date.now() });
+      }).then(function () {
+        window.FOTOS_N[o] = (window.FOTOS_N[o] || 0) + 1 - viejas.length; repintar(o); avisar();
+      });
+    });
+  };
+  function pedir(o, etiqueta) {
     if (!o) { alert('Escribe primero el número de orden'); return; }
     var inp = document.createElement('input');
-    inp.type = 'file'; inp.accept = 'image/*'; if (camara) inp.setAttribute('capture', 'environment');
-    if (!camara) inp.multiple = true;
-    inp.onchange = function () { Array.prototype.forEach.call(inp.files, function (f) { guardar(o, f); }); };
+    inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = function () {
+      var f = inp.files[0]; if (!f) return;
+      comprimir(f, function (blob) { window.fotoGuardar(o, etiqueta, blob).catch(function () { alert('No se pudo guardar la foto'); }); });
+    };
     inp.click();
   }
   function ver(id) {
     tx('readonly', function (s) { return s.get(id); }).then(function (f) {
       if (!f) return;
-      var u = URL.createObjectURL(f.img), host = document.querySelector('dialog[open]') || document.body, d = document.createElement('div');
+      var et = f.etiqueta || 'Foto', u = URL.createObjectURL(f.img), host = document.querySelector('dialog[open]') || document.body, d = document.createElement('div');
       d.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.94);display:flex;flex-direction:column;align-items:center;padding:12px;overflow:auto';
-      d.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;max-width:560px;color:#fff;margin-bottom:8px"><b>📸 Orden ' + esc(f.orden) + ' · ' + new Date(f.creada).toLocaleString('es-CO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + '</b><span style="display:flex;gap:6px"><button class="d" data-b>🗑️ Borrar</button><button data-c>✕ Cerrar</button></span></div><img style="max-width:560px;width:100%;border-radius:10px">';
+      d.innerHTML = '<div style="width:100%;max-width:560px;color:#fff;margin-bottom:8px"><b>📸 ' + esc(et) + ' · Orden ' + esc(f.orden) + '</b><div style="font-size:12px;opacity:.8">' + new Date(f.creada).toLocaleString('es-CO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) + '</div><div style="display:flex;gap:6px;margin-top:8px"><button data-r>🔄 Cambiar</button><button class="d" data-b>🗑️ Borrar</button><button data-c>✕ Cerrar</button></div></div><img style="max-width:560px;width:100%;border-radius:10px">';
       d.querySelector('img').src = u;
       var cerrar = function () { URL.revokeObjectURL(u); d.remove(); };
       d.querySelector('[data-c]').onclick = cerrar;
+      d.querySelector('[data-r]').onclick = function () { cerrar(); pedir(f.orden, et); };
       d.querySelector('[data-b]').onclick = function () {
-        if (!confirm('¿Borrar esta foto?')) return;
+        if (!confirm('¿Borrar la foto de ' + et + '?')) return;
         tx('readwrite', function (s) { return s.delete(id); }).then(function () {
-          window.FOTOS_N[f.orden] = Math.max(0, (window.FOTOS_N[f.orden] || 1) - 1); cerrar(); repintar(f.orden); window.dispatchEvent(new Event('capturas'));
+          window.FOTOS_N[f.orden] = Math.max(0, (window.FOTOS_N[f.orden] || 1) - 1); cerrar(); repintar(f.orden); avisar();
         });
       };
       d.onclick = function (e) { if (e.target === d) cerrar(); };
@@ -216,12 +253,14 @@
   }
 
   document.addEventListener('click', function (e) {
-    var b = e.target.closest('[data-foto-cam],[data-foto-gal],[data-foto-ver],#fFormCam,#fFormGal');
+    var b = e.target.closest('[data-foto-tomar],[data-foto-otra],[data-foto-ver]');
     if (!b) return;
     e.stopPropagation();
-    if (b.id === 'fFormCam' || b.id === 'fFormGal') return pedir(($('nOrden').value || '').trim(), b.id === 'fFormCam');
     if (b.hasAttribute('data-foto-ver')) return ver(+b.getAttribute('data-foto-ver'));
-    pedir(b.getAttribute('data-foto-cam') || b.getAttribute('data-foto-gal'), b.hasAttribute('data-foto-cam'));
+    if (b.hasAttribute('data-foto-tomar')) return pedir(b.getAttribute('data-foto-tomar'), b.getAttribute('data-et'));
+    var o = b.getAttribute('data-foto-otra'); if (!o) return pedir('', '');
+    var n = prompt('¿De qué es la foto? (ej: Deco 4, Roseta, Caja)', 'Otra foto');
+    if (n && n.trim()) pedir(o, n.trim());
   }, true);
 
   // Bloque de fotos en el formulario de la orden (antes del botón Guardar).
@@ -230,11 +269,21 @@
     var box = document.createElement('div');
     box.id = 'fForm';
     box.style.cssText = 'border:1px dashed var(--bd);border-radius:8px;padding:8px;margin-bottom:8px';
-    box.innerHTML = '<h2>📸 Fotos de equipos</h2><div class="mut" style="font-size:13px;margin-bottom:6px">Quedan guardadas en esta orden (según el número de orden).</div><div id="fFormGrid" data-fotos="" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"></div><div class="row" style="margin-top:8px"><button id="fFormCam">📸 Tomar foto</button><button id="fFormGal">🖼️ De la galería</button></div>';
+    box.innerHTML = '<h2>📸 Fotos de equipos</h2><div class="mut" style="font-size:13px;margin-bottom:6px">Los espacios salen según los equipos que agregues (ONT, Deco 1, Deco 2...). Toca uno para tomar la foto.</div><div id="fFormGrid" data-fotos="" data-esp="" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px"></div>';
     btn.parentNode.insertBefore(box, btn);
-    var sync = function () { var g = $('fFormGrid'), v = ($('nOrden').value || '').trim(); if (g.getAttribute('data-fotos') !== v) { g.setAttribute('data-fotos', v); pintar(g); } };
+    var sync = function () {
+      var g = $('fFormGrid'), v = ($('nOrden').value || '').trim(), mats = [];
+      Array.prototype.forEach.call(document.querySelectorAll('#nLines .ln'), function (n) {
+        var row = n.closest('.row') || n.parentNode, q = row && row.querySelector('.lq');
+        mats.push({ name: n.value, qty: q && q.value ? q.value : 1 });
+      });
+      var esp = window.fotoEspacios(mats).join('|');
+      if (g.getAttribute('data-fotos') !== v) g.setAttribute('data-fotos', v);
+      if (g.getAttribute('data-esp') !== esp) g.setAttribute('data-esp', esp);
+    };
     $('nOrden').addEventListener('input', sync);
-    setInterval(sync, 800); // por si el número cambia al editar o limpiar el formulario
+    setInterval(sync, 700);
+    sync();
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', enFormulario); else enFormulario();
 })();

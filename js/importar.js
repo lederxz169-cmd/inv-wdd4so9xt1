@@ -53,11 +53,12 @@
   function armarPlan(datos) {
     var hechos = leer('importados'), mats = leer('materiales');
     var stock = {}; Object.keys(mats).forEach(function (k) { stock[mats[k].code] = mats[k].qty; });
-    var filas = [], omitidos = 0, insP = leer('instalaciones'), trP = leer('transferencias');
+    var filas = [], fotos = [], omitidos = 0, insP = leer('instalaciones'), trP = leer('transferencias');
     function firmaTr(t) { return [t.fecha, (t.origen || {}).cedula, (t.destino || {}).cedula, (t.equipos || t.items || []).map(function (e) { return norm(e.code) + 'x' + e.qty; }).sort().join(',')].join('|'); }
     var firmas = {}; Object.keys(trP).forEach(function (k) { firmas[firmaTr(trP[k])] = 1; });
     (datos.movimientos || []).forEach(function (mv, i) {
       var ya = !!hechos[mv.id];
+      if (mv.tipo === 'foto') { if (!ya && mv.img && mv.orden) fotos.push(mv); return; }
       if (mv.tipo === 'orden') {
         var o = mv.orden || {};
         var existe = !o.orden || Object.keys(insP).some(function (k) { return String(insP[k].orden) === String(o.orden); });
@@ -94,13 +95,14 @@
         filas.push(f);
       });
     });
-    return { datos: datos, filas: filas, omitidos: omitidos };
+    return { datos: datos, filas: filas, fotos: fotos, omitidos: omitidos };
   }
 
   function pintarPlan() {
     var F = plan.filas;
     var om = plan.omitidos ? '<div class="mut" style="margin-bottom:8px">🔵 ' + plan.omitidos + ' orden(es) o movimiento(s) ya estaban en el celular y se omiten. Lo que ya tienes no se borra.</div>' : '';
-    if (!F.length) { cuerpo.innerHTML = om + '<div class="empty">No hay nada nuevo para pasar al celular.</div>'; return; }
+    if (plan.fotos.length) om += '<div style="margin-bottom:8px">📸 Se van a agregar <b>' + plan.fotos.length + '</b> foto(s) de equipos a sus órdenes.</div>';
+    if (!F.length && !plan.fotos.length) { cuerpo.innerHTML = om + '<div class="empty">No hay nada nuevo para pasar al celular.</div>'; return; }
     var h = om + '<div class="mut" style="margin-bottom:8px">Revisa y desmarca lo que no quieras importar. Nada se aplica hasta que toques <b>Importar</b>.</div>';
     var ultimo = -1;
     F.forEach(function (f, n) {
@@ -128,7 +130,12 @@
   function aplicar() {
     if (!db) return aviso('Espera un momento y vuelve a intentar', true);
     var marcadas = plan.filas.filter(function (f, n) { var c = cuerpo.querySelector('input[data-f="' + n + '"]'); return c && c.checked; });
-    if (!marcadas.length) return aviso('No hay nada marcado para importar', true);
+    if (!marcadas.length && !plan.fotos.length) return aviso('No hay nada marcado para importar', true);
+    var fotoIds = {};
+    plan.fotos.forEach(function (mv) {
+      fotoIds[mv.id] = 1;
+      if (window.fotoGuardar) fetch(mv.img).then(function (r) { return r.blob(); }).then(function (b) { return window.fotoGuardar(mv.orden, mv.etiqueta || 'Foto', b); }).catch(function () {});
+    });
     var col = db.collection('materiales'), tcol = db.collection('transferencias');
     var mats = leer('materiales'), cambios = {}, trIds = [], movIds = {}, ahora = Date.now();
     // Stock.
@@ -163,10 +170,11 @@
     // Historial para deshacer.
     var hechos = leer('importados'), imps = leer('importaciones'), impId = 'm' + ahora;
     Object.keys(movIds).forEach(function (m) { hechos[m] = { fecha: ahora, importacion: impId }; });
+    Object.keys(fotoIds).forEach(function (m) { hechos[m] = { fecha: ahora, importacion: impId }; });
     imps[impId] = { fecha: ahora, archivo: plan.nombre || '', movimientos: Object.keys(movIds), cambios: Object.keys(cambios).map(function (c) { return cambios[c]; }), transferencias: trIds, instalaciones: insIds, filas: marcadas.length };
     escribir('importados', hechos); escribir('importaciones', imps);
     dlg.close(); pintarHistorial();
-    aviso('Importado: ' + marcadas.length + ' línea(s) de ' + Object.keys(movIds).length + ' movimiento(s)');
+    aviso('Importado: ' + marcadas.length + ' línea(s) de ' + Object.keys(movIds).length + ' movimiento(s)' + (plan.fotos.length ? ' y ' + plan.fotos.length + ' foto(s)' : ''));
   }
 
   function deshacer(impId) {
