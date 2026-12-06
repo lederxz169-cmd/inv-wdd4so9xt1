@@ -57,6 +57,7 @@
 <div class="card">
   <h2>Buscar</h2>
   <input id="q" type="search" placeholder="Buscar por código o nombre">
+  <button class="p" id="scBtn" style="width:100%;margin-top:8px">📷 Escanear equipo (¿está o no está?)</button>
 </div>
 
 <div class="card" id="list"><div class="empty">Cargando…</div></div>
@@ -124,6 +125,13 @@
   <button id="rManual" style="width:100%;margin-bottom:8px;display:none">Confirmar sin huella (manual)</button>
   <button id="rClose" style="width:100%">Cancelar</button></dialog>
 <dialog id="oDlg"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><h2 style="color:var(--tx);font-size:17px;margin:0">Detalle de la orden</h2><button id="oX" style="flex:0 0 40px">✕</button></div><div id="oBody"></div></dialog>
+<dialog id="scDlg"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><h2 style="color:var(--tx);font-size:17px;margin:0;text-transform:none;letter-spacing:0">📷 Escanear equipo</h2><button id="scX" style="flex:0 0 40px">✕</button></div>
+  <p class="mut" style="margin:0 0 8px">Apunta al código de barras o QR de la etiqueta (serial o MAC).</p>
+  <video id="scVid" playsinline muted style="width:100%;border-radius:12px;background:#000;max-height:40vh;object-fit:cover"></video>
+  <button id="scOtra" class="p" style="width:100%;margin-top:8px;display:none">📷 Escanear otro</button>
+  <div id="scRes" style="margin-top:10px"></div>
+  <div class="row" style="margin-top:8px"><input id="scMan" placeholder="O escribe el serial / MAC" autocapitalize="characters"><button id="scBuscar" style="flex:0 0 90px">Buscar</button></div>
+</dialog>
 <datalist id="codes"></datalist>
 </main>
 
@@ -146,6 +154,7 @@
 <script src="js/datos-iniciales.js"></script>
 <script src="js/almacen-local.js"></script>
 <script src="js/app.js"></script>
+<script src="js/escaner.js"></script>
 <script src="js/candado.js"></script>
 <script src="js/instalar.js"></script>
 </body>

@@ -81,3 +81,11 @@ html.bloqueada main,html.bloqueada body>dialog{visibility:hidden}
 #candado input{text-align:center;font-size:22px;letter-spacing:.3em;margin-top:12px}
 #candado .cErr{color:#f87171;font-size:14px;margin-top:10px}
 #candado .cLink{background:none;border:0;box-shadow:none;color:var(--mut);text-decoration:underline;margin-top:14px;font-size:14px}
+/* Escáner */
+#scDlg{width:min(94vw,440px);max-height:92vh;overflow:auto}
+.scR{padding:10px 12px;border-radius:12px;margin-top:8px;font-size:14px;line-height:1.45}
+.scR b{display:block;font-size:16px;margin-bottom:2px}
+.scSi{background:rgba(74,222,128,.15);border:1px solid rgba(74,222,128,.5)}
+.scNo{background:rgba(248,113,113,.15);border:1px solid rgba(248,113,113,.5)}
+.scCero{background:rgba(251,191,36,.15);border:1px solid rgba(251,191,36,.5)}
+.scInfo{background:var(--bg);border:1px solid var(--bd)}
