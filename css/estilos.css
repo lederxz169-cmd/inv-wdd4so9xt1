@@ -94,3 +94,5 @@ html.bloqueada main,html.bloqueada body>dialog{visibility:hidden}
 .etF{margin-top:10px}
 .etF label{display:block;font-size:12px;color:var(--mut);margin-bottom:4px;text-transform:uppercase;letter-spacing:.05em}
 .etF input{font-family:ui-monospace,Menlo,monospace;font-size:15px}
+.etNota{margin-top:10px;padding:10px;border:1px solid var(--bd);border-radius:12px;background:var(--bg)}
+.etNota pre{white-space:pre-wrap;font-family:ui-monospace,Menlo,monospace;font-size:14px;margin:6px 0 0;color:var(--tx)}

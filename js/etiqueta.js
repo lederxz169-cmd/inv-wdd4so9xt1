@@ -77,13 +77,22 @@
   function mostrarCampos(r) {
     campos.innerHTML = CAMPOS.map(function (c) {
       return '<div class="etF"><label>' + c[1] + '</label><div class="row" style="margin:0"><input data-k="' + c[0] + '" value="' + esc(r[c[0]] || '') + '" placeholder="—" autocapitalize="off" spellcheck="false"><button data-cp="' + c[0] + '" style="flex:0 0 70px">Copiar</button></div></div>';
-    }).join('') + '<div class="row" style="margin-top:10px"><button id="etTodo">📋 Copiar todo</button><button id="etInv" class="p">📦 ¿Está en inventario?</button></div>';
+    }).join('') + '<div class="row" style="margin-top:10px"><button id="etTodo">📋 Copiar todo</button><button id="etInv">📦 ¿Está en inventario?</button></div><button id="etGuardar" class="p" style="width:100%">💾 Guardar como nota</button>';
     Array.prototype.forEach.call(campos.querySelectorAll('button[data-cp]'), function (b) {
       b.onclick = function () { copiar(campos.querySelector('input[data-k="' + b.getAttribute('data-cp') + '"]').value, b); };
     });
     $('etTodo').onclick = function () {
       var t = CAMPOS.map(function (c) { var v = campos.querySelector('input[data-k="' + c[0] + '"]').value; return v ? c[1] + ': ' + v : ''; }).filter(Boolean).join('\n');
       copiar(t, $('etTodo'));
+    };
+    $('etGuardar').onclick = function () {
+      var d = {}; CAMPOS.forEach(function (c) { var v = campos.querySelector('input[data-k="' + c[0] + '"]').value.trim(); if (v) d[c[0]] = v; });
+      if (!Object.keys(d).length) { est.textContent = 'No hay datos para guardar.'; return; }
+      var n = leerNotas(), id = 'n' + Date.now();
+      n[id] = { creada: Date.now(), datos: d };
+      guardarNotas(n); pintarNotas();
+      est.textContent = '✅ Nota guardada. La ves abajo en "Notas guardadas".';
+      $('etNotas').open = true; $('etNotas').scrollIntoView({ behavior: 'smooth' });
     };
     $('etInv').onclick = function () {
       var v = campos.querySelector('input[data-k="mac"]').value || campos.querySelector('input[data-k="sn"]').value;
@@ -97,6 +106,29 @@
     if (navigator.clipboard) navigator.clipboard.writeText(t).then(ok, function () { prompt('Copia el texto:', t); });
     else prompt('Copia el texto:', t);
   }
+
+  // ---------- Notas guardadas ----------
+  function leerNotas() { try { return JSON.parse(localStorage.getItem('inv:etiquetas') || '{}'); } catch (e) { return {}; } }
+  function guardarNotas(n) { localStorage.setItem('inv:etiquetas', JSON.stringify(n)); }
+  function textoNota(d) { return CAMPOS.map(function (c) { return d[c[0]] ? c[1] + ': ' + d[c[0]] : ''; }).filter(Boolean).join('\n'); }
+  function pintarNotas() {
+    var n = leerNotas(), ids = Object.keys(n).sort(function (a, b) { return n[b].creada - n[a].creada; });
+    $('etNotasN').textContent = ids.length;
+    $('etLista').innerHTML = ids.length ? ids.map(function (id) {
+      var x = n[id], f = new Date(x.creada);
+      return '<div class="etNota"><div class="mut" style="font-size:12px">📅 ' + f.toLocaleDateString('es-CO') + ' · 🕐 ' + f.toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit' }) + '</div>'
+        + '<pre>' + esc(textoNota(x.datos)) + '</pre>'
+        + '<div class="row" style="margin:6px 0 0"><button data-nc="' + id + '">📋 Copiar</button>' + (navigator.share ? '<button data-ns="' + id + '">📤 Enviar</button>' : '') + '<button class="d" data-nd="' + id + '">🗑️ Eliminar</button></div></div>';
+    }).join('') : '<div class="empty">No hay notas guardadas.</div>';
+    Array.prototype.forEach.call($('etLista').querySelectorAll('button[data-nc]'), function (b) { b.onclick = function () { copiar(textoNota(leerNotas()[b.getAttribute('data-nc')].datos), b); }; });
+    Array.prototype.forEach.call($('etLista').querySelectorAll('button[data-ns]'), function (b) { b.onclick = function () { navigator.share({ text: textoNota(leerNotas()[b.getAttribute('data-ns')].datos) }).catch(function () {}); }; });
+    Array.prototype.forEach.call($('etLista').querySelectorAll('button[data-nd]'), function (b) { b.onclick = function () {
+      if (!confirm('¿Eliminar esta nota?')) return;
+      var m = leerNotas(); delete m[b.getAttribute('data-nd')]; guardarNotas(m); pintarNotas();
+    }; });
+  }
+  $('etBorrarTodas').onclick = function () { if (confirm('¿Eliminar TODAS las notas guardadas?')) { guardarNotas({}); pintarNotas(); } };
+  window.addEventListener('storage', function (e) { if (e.key === 'inv:etiquetas') pintarNotas(); });
 
   function procesar(archivo) {
     var url = URL.createObjectURL(archivo);
@@ -137,7 +169,7 @@
     });
   }
 
-  $('etBtn').onclick = function () { prev.style.display = 'none'; campos.innerHTML = ''; txt.textContent = ''; est.textContent = 'Toma una foto de la etiqueta, derecha y con buena luz.'; dlg.showModal(); };
+  $('etBtn').onclick = function () { prev.style.display = 'none'; campos.innerHTML = ''; txt.textContent = ''; est.textContent = 'Toma una foto de la etiqueta, derecha y con buena luz.'; pintarNotas(); dlg.showModal(); };
   $('etX').onclick = function () { dlg.close(); };
   $('etTomar').onclick = function () { foto.click(); };
   foto.onchange = function () { var f = this.files[0]; if (f) procesar(f); this.value = ''; };
