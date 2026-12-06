@@ -85,6 +85,15 @@
     inp.click();
   }
 
+  // Guardar una captura que viene del archivo de la página de Claude (no reemplaza una que ya exista).
+  window.capGuardar = function (o, dataUrl) {
+    if (!o || !dataUrl || Object.prototype.hasOwnProperty.call(window.CAPS, o)) return Promise.resolve();
+    return fetch(dataUrl).then(function (r) { return r.blob(); }).then(function (blob) {
+      var c = { orden: o, img: blob, fecha: hoy(), creada: Date.now() };
+      return op('readwrite', function (s) { return s.put(c, o); }).then(function () { window.CAPS[o] = c.fecha; avisar(); });
+    }).catch(function () {});
+  };
+
   document.addEventListener('click', function (e) {
     var b = e.target.closest('[data-cap]');
     if (b) { e.stopPropagation(); ver(b.getAttribute('data-cap')); return; }

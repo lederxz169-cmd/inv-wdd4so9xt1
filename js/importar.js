@@ -7,6 +7,9 @@
  *       "efecto": "suma" | "resta",                (solo transferencias)
  *       "origen": { "nombre", "cedula" }, "destino": { "nombre", "cedula" },   (solo transferencias)
  *       "items": [ { "code", "name", "qty" } ] } ] }
+ * También acepta, desde la página de Claude (botón "Pasar al celular"):
+ *   { "tipo": "orden", "id": "claude:orden:<n>", "fecha", "orden": {documento de la orden}, "captura": "data:image/jpeg;base64,..." }
+ *   Las órdenes y transferencias que ya estén en el celular se omiten; nada de lo que ya hay se borra.
  * Antes de aplicar muestra una tabla para revisar; no duplica movimientos ya importados; se puede deshacer.
  */
 (function () {
@@ -50,9 +53,31 @@
   function armarPlan(datos) {
     var hechos = leer('importados'), mats = leer('materiales');
     var stock = {}; Object.keys(mats).forEach(function (k) { stock[mats[k].code] = mats[k].qty; });
-    var filas = [];
+    var filas = [], omitidos = 0, insP = leer('instalaciones'), trP = leer('transferencias');
+    function firmaTr(t) { return [t.fecha, (t.origen || {}).cedula, (t.destino || {}).cedula, (t.equipos || t.items || []).map(function (e) { return norm(e.code) + 'x' + e.qty; }).sort().join(',')].join('|'); }
+    var firmas = {}; Object.keys(trP).forEach(function (k) { firmas[firmaTr(trP[k])] = 1; });
     (datos.movimientos || []).forEach(function (mv, i) {
       var ya = !!hechos[mv.id];
+      if (mv.tipo === 'orden') {
+        var o = mv.orden || {};
+        var existe = !o.orden || Object.keys(insP).some(function (k) { return String(insP[k].orden) === String(o.orden); });
+        if (ya || existe) { omitidos++; return; }
+        var lst = (o.materiales || []).concat(o.devoluciones || []);
+        if (!lst.length) { filas.push({ mv: i, it: 0, mov: mv, code: '', name: 'Orden sin materiales', qty: 0, signo: 0, avisos: [], marcar: true, antes: null, despues: null }); return; }
+        lst.forEach(function (it, j) {
+          var qty = parseInt(it.qty, 10) || 0, code = destinoCodigo(it);
+          var f = { mv: i, it: j, mov: mv, code: code, name: it.name || (mats[safeId(code)] || {}).name || '', qty: qty, signo: -1, avisos: [], marcar: true };
+          var antes = stock.hasOwnProperty(code) ? stock[code] : null;
+          if (antes === null) f.avisos.push(['🆕', 'No existe en tu inventario']);
+          var despues = (antes || 0) - qty;
+          if (despues < 0) f.avisos.push(['🔴', 'Quedaría en negativo']);
+          f.antes = antes; f.despues = despues; stock[code] = despues;
+          filas.push(f);
+        });
+        return;
+      }
+      if (!ya && mv.tipo === 'transferencia' && firmas[firmaTr(mv)]) { omitidos++; return; }
+      if (ya && String(mv.id).indexOf('claude:') === 0) { omitidos++; return; }
       var signo = mv.tipo === 'transferencia' && mv.efecto === 'resta' ? -1 : 1;
       (mv.items || []).forEach(function (it, j) {
         var qty = parseInt(it.qty, 10) || 0, code = destinoCodigo(it), serial = SERIAL.test(norm(it.name));
@@ -69,27 +94,30 @@
         filas.push(f);
       });
     });
-    return { datos: datos, filas: filas };
+    return { datos: datos, filas: filas, omitidos: omitidos };
   }
 
   function pintarPlan() {
     var F = plan.filas;
-    if (!F.length) { cuerpo.innerHTML = '<div class="empty">El archivo no trae movimientos.</div>'; return; }
-    var h = '<div class="mut" style="margin-bottom:8px">Revisa y desmarca lo que no quieras importar. Nada se aplica hasta que toques <b>Importar</b>.</div>';
+    var om = plan.omitidos ? '<div class="mut" style="margin-bottom:8px">🔵 ' + plan.omitidos + ' orden(es) o movimiento(s) ya estaban en el celular y se omiten. Lo que ya tienes no se borra.</div>' : '';
+    if (!F.length) { cuerpo.innerHTML = om + '<div class="empty">No hay nada nuevo para pasar al celular.</div>'; return; }
+    var h = om + '<div class="mut" style="margin-bottom:8px">Revisa y desmarca lo que no quieras importar. Nada se aplica hasta que toques <b>Importar</b>.</div>';
     var ultimo = -1;
     F.forEach(function (f, n) {
       var mv = f.mov;
       if (f.mv !== ultimo) {
         ultimo = f.mv;
-        var tit = mv.tipo === 'transferencia'
+        var tit = mv.tipo === 'orden'
+          ? '🧾 Orden ' + esc((mv.orden || {}).orden) + ' · ' + esc((mv.orden || {}).tipo || 'Instalación') + ((mv.orden || {}).direccion ? ' · 📍 ' + esc(mv.orden.direccion) : '') + (mv.captura ? ' · 📷' : '')
+          : mv.tipo === 'transferencia'
           ? '🔁 Transferencia · ' + esc((mv.origen || {}).nombre || '?') + ' → ' + esc((mv.destino || {}).nombre || '?') + ' (' + (mv.efecto === 'resta' ? 'resta' : 'suma') + ')'
           : '➕ Ingreso de material';
-        h += '<div class="imMov"><div style="font-weight:700">' + tit + '</div><div class="mut" style="font-size:12px">📅 ' + esc(fmt(mv.fecha)) + ' · ✉️ ' + esc((mv.correo || {}).asunto || 'sin asunto') + (mv.correo && mv.correo.fecha ? ' (' + esc(mv.correo.fecha) + ')' : '') + '</div></div>';
+        h += '<div class="imMov"><div style="font-weight:700">' + tit + '</div><div class="mut" style="font-size:12px">📅 ' + esc(fmt(mv.fecha)) + ' · ✉️ ' + esc((mv.correo || {}).asunto || 'sin asunto') + (mv.correo && mv.correo.fecha ? ' (' + esc(mv.correo.fecha) + ')' : '') + '</div>' + (mv.tipo === 'orden' ? '<div class="mut" style="font-size:12px">Desmarca un material si no quieres que se descuente del stock.</div>' : '') + '</div>';
       }
       h += '<label class="imFila"><input type="checkbox" data-f="' + n + '"' + (f.marcar ? ' checked' : '') + ' style="width:auto;padding:0">'
         + '<span style="flex:1;min-width:0"><b>' + esc(f.name || 'Sin nombre') + '</b><br><span class="mut" style="font-family:ui-monospace,Menlo,monospace">' + esc(f.code) + '</span>'
         + f.avisos.map(function (a) { return '<br><span style="font-size:12px">' + a[0] + ' ' + esc(a[1]) + '</span>'; }).join('') + '</span>'
-        + '<span style="text-align:right;white-space:nowrap"><b>' + (f.signo > 0 ? '+' : '−') + f.qty + '</b><br><span class="mut" style="font-size:12px">' + (f.antes === null ? 'nuevo' : f.antes) + ' → ' + f.despues + '</span></span></label>';
+        + (f.signo === 0 ? '<span class="mut">—</span>' : '<span style="text-align:right;white-space:nowrap"><b>' + (f.signo > 0 ? '+' : '−') + f.qty + '</b><br><span class="mut" style="font-size:12px">' + (f.antes === null ? 'nuevo' : f.antes) + ' → ' + f.despues + '</span></span>') + '</label>';
     });
     h += '<div class="row" style="margin-top:12px"><button id="imNo">❌ Cancelar</button><button class="p" id="imSi">✅ Importar</button></div>';
     cuerpo.innerHTML = h;
@@ -105,6 +133,8 @@
     var mats = leer('materiales'), cambios = {}, trIds = [], movIds = {}, ahora = Date.now();
     // Stock.
     marcadas.forEach(function (f) {
+      movIds[f.mov.id] = 1;
+      if (!f.signo || !f.code) return;
       var id = safeId(f.code), ex = mats[id];
       if (!cambios[f.code]) cambios[f.code] = { code: f.code, existia: !!ex, delta: 0 };
       cambios[f.code].delta += f.signo * f.qty;
@@ -121,10 +151,19 @@
         equipos: fs.map(function (f) { return { code: f.code, name: f.name, qty: f.qty }; }), efecto: mv.efecto === 'resta' ? 'resta' : 'suma', created: ahora + i, importado: mv.id });
       trIds.push(id);
     });
+    // Órdenes que vienen de la página de Claude: se crean completas (con su captura si la trae).
+    var icol = db.collection('instalaciones'), insIds = [], vistas = {};
+    marcadas.forEach(function (f) { if (f.mov.tipo === 'orden') vistas[f.mv] = f.mov; });
+    Object.keys(vistas).forEach(function (k, i) {
+      var mv = vistas[k], o = JSON.parse(JSON.stringify(mv.orden || {})), id = 'i' + (ahora + 500 + i);
+      o.created = ahora + 500 + i; o.importado = mv.id;
+      icol.doc(id).set(o); insIds.push(id);
+      if (mv.captura && window.capGuardar) window.capGuardar(o.orden, mv.captura);
+    });
     // Historial para deshacer.
     var hechos = leer('importados'), imps = leer('importaciones'), impId = 'm' + ahora;
     Object.keys(movIds).forEach(function (m) { hechos[m] = { fecha: ahora, importacion: impId }; });
-    imps[impId] = { fecha: ahora, archivo: plan.nombre || '', movimientos: Object.keys(movIds), cambios: Object.keys(cambios).map(function (c) { return cambios[c]; }), transferencias: trIds, filas: marcadas.length };
+    imps[impId] = { fecha: ahora, archivo: plan.nombre || '', movimientos: Object.keys(movIds), cambios: Object.keys(cambios).map(function (c) { return cambios[c]; }), transferencias: trIds, instalaciones: insIds, filas: marcadas.length };
     escribir('importados', hechos); escribir('importaciones', imps);
     dlg.close(); pintarHistorial();
     aviso('Importado: ' + marcadas.length + ' línea(s) de ' + Object.keys(movIds).length + ' movimiento(s)');
@@ -133,7 +172,7 @@
   function deshacer(impId) {
     var imps = leer('importaciones'), im = imps[impId];
     if (!im || !db) return;
-    if (!confirm('¿Deshacer esta importación? El stock vuelve a como estaba y se borran sus transferencias.')) return;
+    if (!confirm('¿Deshacer esta importación? El stock vuelve a como estaba y se borran sus transferencias y órdenes.')) return;
     var col = db.collection('materiales'), tcol = db.collection('transferencias'), mats = leer('materiales'), ahora = Date.now();
     im.cambios.forEach(function (c) {
       var id = safeId(c.code), ex = mats[id];
@@ -143,6 +182,7 @@
       else col.doc(id).set({ code: ex.code, name: ex.name || '', qty: q, updated: ahora });
     });
     im.transferencias.forEach(function (t) { tcol.doc(t).delete(); });
+    (im.instalaciones || []).forEach(function (t) { db.collection('instalaciones').doc(t).delete(); });
     var hechos = leer('importados'); im.movimientos.forEach(function (m) { delete hechos[m]; }); escribir('importados', hechos);
     delete imps[impId]; escribir('importaciones', imps);
     pintarHistorial(); aviso('Importación deshecha');
