@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Inventario de materiales</title>
+<meta name="theme-color" content="#c1121f">
+<meta name="description" content="Inventario de materiales, órdenes de trabajo y transferencias.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Inventario">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="iconos/icono-192.png">
+<link rel="apple-touch-icon" href="iconos/icono-180.png">
+<link rel="stylesheet" href="css/estilos.css">
+</head>
+<body>
+<main>
+<h1>📦 Inventario de materiales</h1>
+<div id="msg"></div>
+<button class="p" id="instalar" style="width:100%;margin-bottom:12px;display:none">📲 Instalar en el celular</button>
+<div id="instalarAyuda" class="card mut" style="display:none;font-size:14px"></div>
+<div class="tabs"><button id="tInv" class="on">📦 Inventario</button><button id="tIns">🔧 Instalación</button><button id="tTr">🔁 Transferencia</button></div>
+<div id="vInv">
+<div id="alerta" class="card" style="display:none;border-color:var(--warn)"></div>
+<div class="stats">
+  <div class="stat"><b id="sTipos">0</b><span>Materiales</span></div>
+  <div class="stat"><b id="sTotal">0</b><span>Unidades totales</span></div>
+  <div class="stat"><b id="sBajo">0</b><span>Sin stock</span></div>
+</div>
+
+<div class="card">
+  <h2>Ingresar material</h2>
+  <div class="row"><input id="aCode" placeholder="Código" autocapitalize="characters"><input id="aQty" class="q" type="number" inputmode="numeric" min="1" placeholder="Cant."></div>
+  <div id="hCode" style="display:none;color:#ef4444;font-size:13px;margin:-4px 0 8px"></div>
+  <div class="row"><input id="aName" placeholder="Nombre / descripción (opcional)"></div>
+  <button class="p" id="aBtn" style="width:100%">Ingresar</button>
+  <p class="mut" style="margin:8px 0 0">Si el código ya existe, la cantidad se suma al stock.</p>
+</div>
+
+<details class="card" id="grupos" style="display:none"><summary style="cursor:pointer;font-weight:600"></summary><div id="gList" style="margin-top:8px"></div></details>
+
+<div class="card">
+  <h2>Buscar</h2>
+  <input id="q" type="search" placeholder="Buscar por código o nombre">
+</div>
+
+<div class="card" id="list"><div class="empty">Cargando…</div></div>
+<button class="p" id="xBtn" style="width:100%;display:none">⬇️ Descargar inventario en Excel</button>
+<button id="iBtn" style="width:100%;margin-top:8px">⬆️ Importar materiales desde Excel</button>
+<select id="iMode" style="width:100%;margin-top:8px;padding:11px;border:1px solid var(--bd);border-radius:8px;background:var(--card);color:var(--tx);font-size:15px"><option value="sum">Al importar: sumar al stock</option><option value="rep">Al importar: reemplazar cantidades</option></select>
+<input type="file" id="iFile" accept=".xlsx,.xls,.csv" style="display:none">
+<p class="mut" style="text-align:center">Formato: columna A = código, B = nombre, C = cantidad. Elige si las cantidades se suman o reemplazan el stock. Al reemplazar, solo cambian los códigos que estén en el archivo.</p>
+<div class="row" style="margin-top:8px"><button id="bkExp">💾 Exportar respaldo</button><button id="bkImp">📂 Restaurar respaldo</button></div>
+<input type="file" id="bkFile" accept=".json" style="display:none">
+</div>
+<div id="vIns" style="display:none">
+<div class="card" id="retBox" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px"><span style="font-weight:600">📤 Equipos retirados</span><span style="display:flex;gap:10px;align-items:center"><span id="rSum" class="mut" style="font-size:13px"></span><span style="color:var(--ac);font-size:18px">›</span></span></div>
+<div id="rPanel" class="card" style="display:none"><div id="rBar" class="wbar" style="display:none"><span>📤 EQUIPOS RETIRADOS</span><span class="wb"><button id="rMin" title="Minimizar">—</button><button id="rMax" title="Maximizar">☐</button><button id="rPanelX" class="wx" title="Cerrar">✕</button></span></div><div id="rBody">
+<div class="stats"><div class="stat"><b id="rPend">0</b><span>Por entregar</span></div><div class="stat"><b id="rEnt">0</b><span>Entregados</span></div></div>
+<input id="rq" type="search" placeholder="Buscar serial, equipo, orden o quién recibió" style="margin-bottom:8px">
+<div id="rGroups"></div>
+<button class="p" id="rBtn" style="width:100%;margin-top:8px;display:none">👆 Entregar con huella</button>
+<details style="margin-top:10px"><summary class="mut" style="cursor:pointer">Historial de entregas</summary><div id="rHist"></div></details>
+</div></div>
+<div class="card"><h2 id="nTitle">Registrar orden</h2>
+<div class="row"><input id="nFecha" type="date"><input id="nOrden" placeholder="N.º de orden"></div>
+<div id="hOrden" style="display:none;color:#ef4444;font-size:13px;margin:-4px 0 8px">⚠️ Este número de orden ya está registrado</div>
+<div class="row"><input id="nDir" placeholder="Dirección de instalación"></div>
+<div class="row"><select id="nTipo" style="padding:11px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:16px"><option value="Instalación Trío">Tipo: Instalación Trío</option><option value="Instalación Banda">Tipo: Instalación Banda</option><option value="Mantenimiento">Tipo: Mantenimiento</option><option value="Traslado Trío">Tipo: Traslado Trío</option><option value="Traslado Banda">Tipo: Traslado Banda</option></select></div>
+<div class="row"><select id="nEstado" style="padding:11px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:16px"><option value="Pendiente">Estado: Pendiente</option><option value="Terminada">Estado: Terminada</option></select></div>
+<h2>Materiales utilizados</h2>
+<select id="nItem" style="width:100%;margin-bottom:8px;padding:11px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:16px"><option value="">Item (opcional)</option></select>
+<div id="nLines"></div>
+<div id="hCod" style="display:none;color:#ef4444;font-size:13px;margin:0 0 8px">⚠️ Hay códigos repetidos</div>
+<button id="nAddLine" style="width:100%;margin-bottom:8px">+ Agregar material</button>
+<div class="row" style="margin-bottom:8px"><button id="tgRet">📤 Equipo retirado</button><button id="tgDev">↩️ Devolución</button></div>
+<div id="secRet" style="display:none;border:1px dashed var(--bd);border-radius:8px;padding:8px;margin-bottom:8px"><h2>Equipo retirado del cliente (no entra al stock)</h2><div id="retLines"></div><button id="retAdd" style="width:100%">+ Agregar equipo retirado</button></div>
+<div id="secDev" style="display:none;border:1px dashed var(--bd);border-radius:8px;padding:8px;margin-bottom:8px"><h2>Devolución de equipo (se descuenta del stock)</h2><div id="devLines"></div><button id="devAdd" style="width:100%">+ Agregar devolución</button></div>
+<button class="p" id="nBtn" style="width:100%">Guardar y descontar del stock</button>
+<button id="nCancel" style="width:100%;margin-top:8px;display:none">Cancelar edición</button>
+<p class="mut" style="margin:8px 0 0">Las unidades se restan automáticamente del inventario.</p></div>
+<div class="card"><h2>Buscar instalaciones</h2><input id="nq" type="search" placeholder="Orden, dirección o código">
+<select id="nFiltro" style="width:100%;margin-top:8px;padding:11px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:16px"><option value="">Mostrar: todas</option><option value="Pendiente">Mostrar: solo pendientes</option><option value="Terminada">Mostrar: solo terminadas</option></select>
+<select id="nFiltroT" style="width:100%;margin-top:8px;padding:11px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:16px"><option value="">Tipo: todos</option><option value="Instalación Trío">Tipo: instalación trío</option><option value="Instalación Banda">Tipo: instalación banda</option><option value="Mantenimiento">Tipo: mantenimiento</option><option value="Traslado Trío">Tipo: traslado trío</option><option value="Traslado Banda">Tipo: traslado banda</option></select></div>
+<div class="card" id="nList"></div>
+</div>
+<div id="vTr" style="display:none">
+<div class="card"><h2>Registrar transferencia</h2>
+<div class="row"><input id="tDate" type="date"></div>
+<h2>Técnico de origen</h2>
+<div class="row"><input id="toN" placeholder="Nombre"><input id="toC" inputmode="numeric" placeholder="Cédula"></div>
+<h2>Técnico destino</h2>
+<div class="row"><input id="tdN" placeholder="Nombre"><input id="tdC" inputmode="numeric" placeholder="Cédula"></div>
+<h2>Equipos a transferir</h2>
+<div id="tLines"></div>
+<button id="tAdd" style="width:100%;margin-bottom:8px">+ Agregar equipo</button>
+<div id="tEf" class="mut" style="margin-bottom:8px"></div>
+<button class="p" id="tBtn" style="width:100%">Registrar transferencia</button></div>
+<div class="card"><h2>Buscar transferencias</h2><input id="tq" type="search" placeholder="Nombre, cédula o código"></div>
+<div class="card" id="tList"></div>
+</div>
+<dialog id="rDlg"><h2 style="color:var(--tx);font-size:17px">Entregar equipos retirados</h2><div id="rFecha" class="mut" style="font-size:13px;margin:-4px 0 8px"></div>
+  <div id="rMsg" style="display:none;padding:8px;border-radius:8px;margin-bottom:8px;font-size:14px;color:#fff"></div>
+  <div id="rPick" style="max-height:40vh;overflow:auto;margin-bottom:8px"></div>
+  <input id="rName" placeholder="Nombre de quien recibe" style="margin-bottom:8px">
+  <input id="rCed" inputmode="numeric" placeholder="Cédula de quien recibe" style="margin-bottom:8px">
+  <button class="p" id="rHuella" style="width:100%;margin-bottom:8px">👆 Confirmar con huella</button>
+  <button id="rManual" style="width:100%;margin-bottom:8px;display:none">Confirmar sin huella (manual)</button>
+  <button id="rClose" style="width:100%">Cancelar</button></dialog>
+<dialog id="oDlg"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px"><h2 style="color:var(--tx);font-size:17px;margin:0">Detalle de la orden</h2><button id="oX" style="flex:0 0 40px">✕</button></div><div id="oBody"></div></dialog>
+<datalist id="codes"></datalist>
+</main>
+
+<dialog id="dlg">
+  <h2 id="dTitle" style="color:var(--tx);font-size:17px"></h2>
+  <p class="mut" id="dCur"></p>
+  <div id="dMsg" style="display:none;padding:8px;border-radius:8px;margin-bottom:8px;font-size:14px;color:#fff"></div>
+  <label class="mut" style="display:block;margin:4px 0">Unidades a sumar, quitar o fijar</label>
+  <input id="dQty" type="number" inputmode="numeric" min="0" placeholder="Ej: 10" style="margin-bottom:8px">
+  <div class="row"><button id="dAdd">+ Sumar</button><button id="dSub">− Quitar</button><button id="dSet">Fijar total</button></div>
+  <label class="mut" style="display:block;margin:4px 0">Nombre / descripción</label>
+  <input id="dName" placeholder="Nombre / descripción" style="margin-bottom:8px">
+  <label class="mut" style="display:block;margin:4px 0">Stock mínimo para la alerta</label>
+  <input id="dMin" type="number" inputmode="numeric" min="0" placeholder="Ej: 5" style="margin-bottom:8px">
+  <div class="row"><button class="p" id="dSave">Guardar nombre y mínimo</button><button class="d" id="dDel">Eliminar material</button></div>
+  <button id="dClose" style="width:100%">Cerrar</button>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="js/datos-iniciales.js"></script>
+<script src="js/almacen-local.js"></script>
+<script src="js/app.js"></script>
+<script src="js/instalar.js"></script>
+</body>
+</html>
