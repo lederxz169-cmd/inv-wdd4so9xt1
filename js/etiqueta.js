@@ -1,8 +1,11 @@
 /*
  * Leer etiqueta de ONT/OLT: con una foto saca nombre de red (SSID), contraseña WiFi,
  * usuario y contraseña del panel, IP, GPON SN y MAC.
- * 1) Lee los códigos QR/barras de la foto (BarcodeDetector). El QR de WiFi trae SSID y clave exactos.
- * 2) Lee el texto con Tesseract.js (OCR). Necesita internet la primera vez para bajar el lector.
+ * 1) Lee los códigos QR/barras de la foto (BarcodeDetector). El QR de WiFi trae SSID y clave exactos;
+ *    el código de barras trae la MAC y el SN exactos.
+ * 2) Lee el texto con Tesseract.js (OCR), con la foto preparada y girada por js/etiqueta-leer.js.
+ *    Necesita internet la primera vez para bajar el lector.
+ * 3) En las Skyworth de Claro, usuario, contraseña del panel y red se calculan de la MAC.
  * Todos los campos se pueden corregir a mano antes de copiarlos.
  */
 (function () {
@@ -12,7 +15,7 @@
   var CAMPOS = [
     ['ssid', 'Nombre de red (SSID)'], ['ssid5', 'Red 5G (SSID)'], ['wifi', 'Contraseña WiFi'],
     ['user', 'Usuario del panel'], ['pass', 'Contraseña del panel'], ['ip', 'IP del panel'],
-    ['sn', 'SN / GPON SN'], ['mac', 'MAC']
+    ['sn', 'SN / GPON SN'], ['mac', 'MAC'], ['modelo', 'Modelo']
   ];
 
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
@@ -21,46 +24,6 @@
       if (window.Tesseract) return ok();
       var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = mal; document.head.appendChild(s);
     });
-  }
-
-  // ---------- Interpretar texto ----------
-  function limpiarValor(v) { return String(v || '').replace(/^[\s:：=\-|]+/, '').replace(/[\s|]+$/, '').trim(); }
-  function primero(lineas, re, grupo) {
-    for (var i = 0; i < lineas.length; i++) {
-      var m = lineas[i].match(re);
-      if (m) {
-        var v = limpiarValor(m[grupo || m.length - 1]);
-        // Si la etiqueta está en una línea y el valor en la siguiente.
-        if (!v && lineas[i + 1]) v = limpiarValor(lineas[i + 1]);
-        if (v) return v;
-      }
-    }
-    return '';
-  }
-  function interpretar(texto) {
-    var L = texto.split(/\r?\n/).map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean);
-    var r = {};
-    var ssids = [];
-    L.forEach(function (l, i) {
-      var m = l.match(/(?:SSID|WLAN ?Name|Wi-?Fi ?Name|Network ?Name|Nombre de (?:la )?red)\s*(?:\(?\s*(2[.,]4|5)\s*G?(?:Hz)?\s*\)?)?\s*[:：=]?\s*(.*)$/i);
-      if (m) { var v = limpiarValor(m[2]) || limpiarValor(L[i + 1]); if (v) ssids.push({ v: v, b: m[1] || (/5\s*G/i.test(l) ? '5' : '') }); }
-    });
-    ssids.forEach(function (s) { if (s.b === '5' && !r.ssid5) r.ssid5 = s.v; else if (!r.ssid) r.ssid = s.v; else if (!r.ssid5 && s.v !== r.ssid) r.ssid5 = s.v; });
-    r.wifi = primero(L, /(?:WLAN ?Key|Wi-?Fi ?(?:Key|Password|Pass|Clave)|WPA2? ?(?:Key|PSK)?|Network ?Key|PSK|Clave ?(?:WiFi|de red)|Contrase(?:ñ|n)a ?(?:WiFi|de red))\s*[:：=]?\s*(.*)$/i);
-    r.user = primero(L, /\b(?:User ?name|User|Usuario|Web ?User)\b\s*[:：=]?\s*(\S*)/i);
-    if (/:\/\/|^www\./i.test(r.user)) r.user = '';
-    // Contraseña del panel: línea con "Password" que no sea la de WiFi.
-    for (var i = 0; i < L.length; i++) {
-      if (/(wlan|wi-?fi|wpa|network|psk|red)/i.test(L[i])) continue;
-      var m2 = L[i].match(/(?:Password|Passw(?:or)?d|Pwd|Contrase(?:ñ|n)a|Clave)\s*[:：=]?\s*(\S*)/i);
-      if (m2) { r.pass = limpiarValor(m2[1]) || limpiarValor(L[i + 1]); if (r.pass) break; }
-    }
-    var ip = texto.match(/\b((?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3})\b/);
-    if (ip) r.ip = ip[1];
-    var mac = texto.match(/\b([0-9A-F]{2}(?:[:\-][0-9A-F]{2}){5})\b/i) || texto.match(/MAC\s*(?:ADDR(?:ESS)?)?\s*[:：=]?\s*([0-9A-F]{12})\b/i);
-    if (mac) r.mac = mac[1].toUpperCase();
-    r.sn = primero(L, /(?:GPON ?SN|PON ?SN|S\/N|SN|Serial(?: ?No\.?| ?Number)?|N(?:ú|u)mero de serie)\s*[:：=]?\s*([A-Z0-9\-]{6,})/i);
-    return r;
   }
 
   // QR de WiFi: WIFI:T:WPA;S:MiRed;P:clave;;
@@ -130,42 +93,114 @@
   $('etBorrarTodas').onclick = function () { if (confirm('¿Eliminar TODAS las notas guardadas?')) { guardarNotas({}); pintarNotas(); } };
   window.addEventListener('storage', function (e) { if (e.key === 'inv:etiquetas') pintarNotas(); });
 
+  // ---------- Leer la foto ----------
+  // La foto se pasa a grises, se mejora el contraste y se pasa a blanco y negro (EtiquetaLeer).
+  // Como muchas fotos quedan de lado o al revés, primero se busca el lado derecho y luego
+  // se lee varias veces con distintos ajustes para votar la clave WiFi letra por letra.
+  var E = window.EtiquetaLeer, worker = null;
+
+  function cargarImagen(archivo) {
+    if (window.createImageBitmap) return createImageBitmap(archivo);
+    return new Promise(function (ok, mal) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = mal; i.src = URL.createObjectURL(archivo); });
+  }
+  // Grises con el lado más largo en "lado" píxeles.
+  function grises(img, lado) {
+    var w0 = img.width, h0 = img.height, s = lado / Math.max(w0, h0);
+    var w = Math.round(w0 * s), h = Math.round(h0 * s);
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    var x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(img, 0, 0, w, h);
+    var d = x.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
+    for (var i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 299 + d[j + 1] * 587 + d[j + 2] * 114) / 1000;
+    return { g: E.contraste(g), w: w, h: h };
+  }
+  function lienzo(R) {
+    var c = document.createElement('canvas'); c.width = R.w; c.height = R.h;
+    var x = c.getContext('2d'), im = x.createImageData(R.w, R.h);
+    for (var i = 0, j = 0; i < R.g.length; i++, j += 4) { im.data[j] = im.data[j + 1] = im.data[j + 2] = R.g[i]; im.data[j + 3] = 255; }
+    x.putImageData(im, 0, 0);
+    return c;
+  }
+  function obtenerLector() {
+    if (worker) return Promise.resolve(worker);
+    return cargarScript(TESS).then(function () { return Tesseract.createWorker('eng'); }).then(function (w) { worker = w; return w; });
+  }
+
   function procesar(archivo) {
     var url = URL.createObjectURL(archivo);
     prev.src = url; prev.style.display = 'block';
     campos.innerHTML = ''; txt.textContent = '';
-    var r = {};
+    var r = {}, barras = {};
     est.textContent = '🔎 Buscando códigos QR y de barras…';
     var codigos = (window.BarcodeDetector ? createImageBitmap(archivo).then(function (img) {
       return new BarcodeDetector().detect(img);
     }).catch(function () { return []; }) : Promise.resolve([])).then(function (cs) {
       var otros = [];
       (cs || []).forEach(function (c) { if (!leerQRWifi(c.rawValue, r)) otros.push(c.rawValue); });
+      // Un código de barras de 12 hex es la MAC; uno largo alfanumérico, el SN. Son exactos.
+      otros.forEach(function (v) {
+        var c = v.replace(/[^A-Za-z0-9]/g, '');
+        if (!barras.mac && /^[0-9A-F]{12}$/i.test(c)) barras.mac = c.toUpperCase().match(/../g).join(':');
+        else if (!barras.sn && /^[A-Z0-9]{8,20}$/i.test(c)) barras.sn = c.toUpperCase();
+      });
       return otros;
     });
+
+    var img, cache = {}, textos = [], giro = 0;
+    function leer(aj, rot) {
+      var G = cache[aj.lado] || (cache[aj.lado] = grises(img, aj.lado));
+      var b = E.adaptativo(G.g, G.w, G.h, Math.round(Math.max(G.w, G.h) / 40), aj.k);
+      return worker.setParameters({ tessedit_pageseg_mode: aj.psm }).then(function () {
+        return worker.recognize(lienzo(E.rotar(b, G.w, G.h, rot)));
+      }).then(function (o) { return (o && o.data && o.data.text) || ''; });
+    }
+
     codigos.then(function (otros) {
-      est.textContent = '📖 Leyendo el texto de la etiqueta… (la primera vez tarda un poco más)';
-      return cargarScript(TESS).then(function () {
-        return Tesseract.recognize(archivo, 'eng', {
-          logger: function (m) { if (m.status === 'recognizing text') est.textContent = '📖 Leyendo el texto… ' + Math.round(m.progress * 100) + '%'; }
-        });
-      }).then(function (o) {
-        var texto = (o && o.data && o.data.text) || '';
-        txt.textContent = texto + (otros.length ? '\n\nCódigos de barras: ' + otros.join(' | ') : '');
-        var t = interpretar(texto + '\n' + otros.join('\n'));
-        Object.keys(t).forEach(function (k) { if (t[k] && !r[k]) r[k] = t[k]; });
-        // Un código de barras de 12 hex suele ser la MAC; uno largo alfanumérico, el SN.
-        otros.forEach(function (v) {
-          var c = v.replace(/[^A-Za-z0-9]/g, '');
-          if (!r.mac && /^[0-9A-F]{12}$/i.test(c)) r.mac = c.toUpperCase().match(/../g).join(':');
-          else if (!r.sn && /^[A-Z0-9]{8,20}$/i.test(c)) r.sn = c.toUpperCase();
-        });
-        est.textContent = Object.keys(r).length ? '✅ Listo. Revisa los datos y corrige si algo salió mal.' : '⚠️ No se pudo leer. Toma la foto más cerca, derecha y con buena luz.';
-        mostrarCampos(r);
-      }).catch(function () {
-        est.textContent = Object.keys(r).length ? '⚠️ Solo se leyó el código QR (para leer el texto se necesita internet).' : '⚠️ No se pudo leer el texto. Revisa tu internet y vuelve a intentar.';
-        mostrarCampos(r);
+      est.textContent = '📖 Preparando el lector… (la primera vez necesita internet y tarda un poco más)';
+      return Promise.all([obtenerLector(), cargarImagen(archivo)]).then(function (x) {
+        img = x[1];
+        // 1) Buscar el lado derecho de la foto.
+        var giros = [0, 90, 270, 180], mejor = null, i = 0;
+        function siguiente() {
+          if (i >= giros.length || (mejor && mejor.p >= 6)) return Promise.resolve();
+          var rot = giros[i++];
+          est.textContent = '🔄 Buscando el lado derecho de la foto… (' + i + ' de 4)';
+          return leer(E.GIRAR, rot).then(function (t) {
+            var p = E.puntaje(t);
+            if (!mejor || p > mejor.p) mejor = { rot: rot, p: p, t: t };
+            return siguiente();
+          });
+        }
+        return siguiente().then(function () {
+          giro = mejor.rot; textos.push(mejor.t);
+          // 2) Más lecturas ya derecha, para la clave WiFi.
+          var j = 0;
+          function extra() {
+            if (j >= E.EXTRA.length || mejor.p < 3) return Promise.resolve();
+            var aj = E.EXTRA[j++];
+            est.textContent = '📖 Leyendo la clave WiFi… (' + j + ' de ' + E.EXTRA.length + ')';
+            return leer(aj, giro).then(function (t) { textos.push(t); return extra(); });
+          }
+          return extra();
+        }).then(function () { return otros; });
       });
+    }).then(function (otros) {
+      var todo = textos.join('\n');
+      txt.textContent = textos.map(function (t, i) { return '— Lectura ' + (i + 1) + ' —\n' + t; }).join('\n') + (otros.length ? '\n\nCódigos de barras: ' + otros.join(' | ') : '');
+      var t = E.combinar(textos.map(E.interpretar));
+      Object.keys(t).forEach(function (k) { if (t[k] && !r[k]) r[k] = t[k]; });
+      Object.keys(barras).forEach(function (k) { r[k] = barras[k]; }); // el código de barras manda
+      var sky = !!E.completarSkyworth(r, todo + '\n' + otros.join('\n')).modelo;
+      var exacto = !!(barras.mac || barras.sn);
+      est.innerHTML = Object.keys(r).length
+        ? '✅ Listo. Revisa los datos.' + (sky ? (exacto ? '<br>🔒 Skyworth: usuario, contraseña del panel y red salen del código de barras (exactos).' : '<br>ℹ️ Skyworth: usuario, contraseña del panel y red calculados del texto leído; revísalos.') : '')
+          + (r.wifi ? '<br>⚠️ <b>Compara la clave WiFi con la etiqueta</b> antes de dársela al cliente.' : '<br>⚠️ No se leyó la clave WiFi: toma la foto más cerca, con buena luz y sin brillo del flash.')
+        : '⚠️ No se pudo leer. Toma la foto más cerca, con buena luz y sin brillo del flash.';
+      mostrarCampos(r);
+    }).catch(function () {
+      est.textContent = Object.keys(r).length ? '⚠️ Solo se leyó el código QR (para leer el texto se necesita internet).' : '⚠️ No se pudo leer el texto. Revisa tu internet y vuelve a intentar.';
+      Object.keys(barras).forEach(function (k) { r[k] = barras[k]; });
+      if (E) E.completarSkyworth(r, '');
+      mostrarCampos(r);
     });
   }
 
@@ -174,5 +209,5 @@
   $('etTomar').onclick = function () { foto.click(); };
   foto.onchange = function () { var f = this.files[0]; if (f) procesar(f); this.value = ''; };
 
-  window.__etiquetaInterpretar = interpretar; // para pruebas
+  window.__etiquetaInterpretar = E.interpretar; // para pruebas
 })();

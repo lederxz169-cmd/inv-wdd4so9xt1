@@ -54,6 +54,8 @@ js/app.js                lógica de la app
 js/almacen-local.js      guardado de datos (localStorage) y descargas
 js/datos-iniciales.js    datos copiados de la app original
 js/instalar.js           botón de instalar y registro del modo sin internet
+js/etiqueta.js           pantalla de "Leer etiqueta de ONT"
+js/etiqueta-leer.js      preparar y girar la foto, interpretar el texto, datos Skyworth desde la MAC
 sw.js                    service worker (funciona sin internet)
 manifest.webmanifest     nombre, colores e íconos de la app instalada
 iconos/                  íconos de la app
