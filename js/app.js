@@ -103,7 +103,7 @@ ITEMS.forEach(function(t){$('nItem').add(new Option(t,t))});
 var MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
 
 function addLine(){var r=document.createElement('div');
-  r.innerHTML='<div class="row"><input class="lc" list="codes" placeholder="Código" autocapitalize="characters"><input class="ln" readonly tabindex="-1" placeholder="Nombre del material" style="flex:1.6;color:var(--mut)"><input class="q lq" type="number" inputmode="numeric" min="1" placeholder="Unid."><button class="d" style="flex:0 0 44px">✕</button></div>';
+  r.innerHTML='<div class="row"><input class="lc" list="codes" placeholder="Código" autocapitalize="characters"><input class="ln" readonly tabindex="-1" placeholder="Nombre" style="flex:1.6;color:var(--mut)"><input class="q lq" type="number" inputmode="numeric" min="1" placeholder="Unid."><button class="d" style="flex:0 0 44px">✕</button></div>';
   r.querySelector('button').onclick=function(){if($('nLines').children.length>1)r.remove();else{r.querySelector('.lc').value='';r.querySelector('.lq').value=''}};
   r.querySelector('.lc').oninput=function(){var v=norm(this.value),it=items[safeId(v)];r.querySelector('.ln').value=!v?'':it?(it.name||'Sin nombre'):'Código no encontrado';r.querySelector('.lq').placeholder=it?'máx '+it.qty:'Unid.'};
   var sel=document.createElement('select');sel.className='li';sel.style.cssText='width:100%;margin:-2px 0 8px;padding:8px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:14px';
@@ -194,7 +194,7 @@ function retLine(n,c){var r=document.createElement('div');r.className='row';
   if(n)r.querySelector('.rn').value=n;if(c)r.querySelector('.rc').value=c;
   $('retLines').appendChild(r)}
 function devLine(c,q){var r=document.createElement('div');
-  r.innerHTML='<div class="row"><input class="lc" list="codes" placeholder="Código" autocapitalize="characters"><input class="ln" readonly tabindex="-1" placeholder="Nombre del material" style="flex:1.6;color:var(--mut)"><input class="q lq" type="number" inputmode="numeric" min="1" placeholder="Unid."><button class="d" style="flex:0 0 44px">✕</button></div>';
+  r.innerHTML='<div class="row"><input class="lc" list="codes" placeholder="Código" autocapitalize="characters"><input class="ln" readonly tabindex="-1" placeholder="Nombre" style="flex:1.6;color:var(--mut)"><input class="q lq" type="number" inputmode="numeric" min="1" placeholder="Unid."><button class="d" style="flex:0 0 44px">✕</button></div>';
   r.querySelector('button').onclick=function(){r.remove()};
   r.querySelector('.lc').oninput=function(){var v=norm(this.value),it=items[safeId(v)];r.querySelector('.ln').value=!v?'':it?(it.name||'Sin nombre'):'Código no encontrado';r.querySelector('.lq').placeholder=it?'máx '+it.qty:'Unid.'};
   if(c){r.querySelector('.lc').value=c;r.querySelector('.lc').oninput()}if(q)r.querySelector('.lq').value=q;
@@ -291,7 +291,7 @@ function tEf(){var o=$('toN').value,d=$('tdN').value,el=$('tEf');el.style.color=
   el.textContent=isMe(o)?'➖ El origen eres tú: las unidades se restarán de tu inventario.':'➕ El origen es otro técnico: las unidades se sumarán a tu inventario.'}
 ['toN','tdN'].forEach(function(id){$(id).addEventListener('input',tEf)});
 function tLine(){var r=document.createElement('div');r.className='row';
-  r.innerHTML='<input class="tc" list="codes" placeholder="Código" autocapitalize="characters"><input class="tn" placeholder="Nombre del equipo" style="flex:1.6"><input class="q tq" type="number" inputmode="numeric" min="1" placeholder="Cant."><button class="d" style="flex:0 0 44px">✕</button>';
+  r.innerHTML='<input class="tc" list="codes" placeholder="Código" autocapitalize="characters"><input class="tn" placeholder="Nombre" style="flex:1.6"><input class="q tq" type="number" inputmode="numeric" min="1" placeholder="Cant."><button class="d" style="flex:0 0 44px">✕</button>';
   r.querySelector('button').onclick=function(){if($('tLines').children.length>1)r.remove();else{Array.prototype.forEach.call(r.querySelectorAll('input'),function(i){i.value=''})}};
   r.querySelector('.tc').oninput=function(){var it=items[safeId(norm(this.value))],n=r.querySelector('.tn');
     if(it){n.value=it.name||'';n.readOnly=true;r.querySelector('.tq').placeholder='máx '+it.qty}else{if(n.readOnly)n.value='';n.readOnly=false;r.querySelector('.tq').placeholder='Cant.'}};
